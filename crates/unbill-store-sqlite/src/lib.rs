@@ -100,7 +100,11 @@ impl SqliteStore {
                         let hash = Argon2::default().hash_password(b"admin", &salt)
                             .map_err(io_error)?.to_string();
                         diesel::insert_into(accounts::table)
-                            .values((accounts::name.eq("admin"), accounts::password_hash.eq(hash)))
+                            .values((
+                                accounts::name.eq("admin"),
+                                accounts::password_hash.eq(hash),
+                                accounts::is_admin.eq(true),
+                            ))
                             .execute(conn).map_err(io_error)?;
                         diesel::sql_query("INSERT INTO account_ledgers(account_name, ledger_id) SELECT 'admin', id FROM ledgers")
                             .execute(conn).map_err(io_error)?;
@@ -169,14 +173,15 @@ impl LedgerStore for SqliteStore {
         self.run(move |conn| {
             accounts::table
                 .find(&name)
-                .select(accounts::password_hash)
-                .first::<String>(conn)
+                .select((accounts::password_hash, accounts::is_admin))
+                .first::<(String, bool)>(conn)
                 .optional()
                 .map_err(io_error)
-                .map(|hash| {
-                    hash.map(|password_hash| AccountRecord {
+                .map(|record| {
+                    record.map(|(password_hash, is_admin)| AccountRecord {
                         name,
                         password_hash,
+                        is_admin,
                     })
                 })
         })
