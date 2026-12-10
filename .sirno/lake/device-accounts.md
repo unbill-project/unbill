@@ -11,9 +11,17 @@ core.refines:
 
 Each device has its own accounts, grants, and sessions. Account names are unique
 within one device. Registration is open to anyone; an account initially has no
-ledgers. `admin` is an ordinary account created only while upgrading a database
-whose old schema had no account tables. Its initial password is `admin`, and it
-receives grants for all legacy ledgers. A newly created database has no accounts.
+ledgers. Each account stores a device-local `is_admin` boolean, initially false
+for all registrations, including an account newly registered as `admin`.
+The flag identifies administrators without changing ledger grants or access checks.
+It is independent of ledger-internal users and is not synchronized between devices.
+
+Upgrading an existing account database marks the account named exactly `admin`
+as an administrator once; all other accounts default to false. Upgrading a database
+whose old schema had no account tables creates `admin` with `is_admin = true`.
+Its initial password is `admin`, and it receives grants for all legacy ledgers.
+A newly created database has no accounts. Reopening a database preserves stored
+flags and never promotes an account just because it is named `admin`.
 
 Passwords are stored as independently salted Argon2id PHC hashes. Login issues
 a random 256-bit bearer token. Storage persists only its SHA-256 digest so

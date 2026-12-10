@@ -10,16 +10,20 @@ use unbill_model::LedgerDoc;
 pub type StorageResult<T> = std::result::Result<T, StorageError>;
 
 /// Device-local account identity. Password hashes are PHC encoded Argon2id strings.
+// sirno:witness:device-accounts:begin
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountRecord {
     pub name: String,
     pub password_hash: String,
+    pub is_admin: bool,
 }
+// sirno:witness:device-accounts:end
 
 // sirno:witness:unbill-storage:begin
 #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 pub trait LedgerStore: Send + Sync {
+    /// Create an ordinary account with `is_admin = false`, regardless of its name.
     async fn create_account(&self, name: &str, password_hash: &str) -> StorageResult<()>;
     async fn get_account(&self, name: &str) -> StorageResult<Option<AccountRecord>>;
     async fn list_accounts(&self) -> StorageResult<Vec<String>>;

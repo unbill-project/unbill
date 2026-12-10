@@ -37,7 +37,7 @@ impl Default for InMemoryStore {
 
 #[derive(Default)]
 struct Inner {
-    accounts: HashMap<String, String>,
+    accounts: HashMap<String, AccountRecord>,
     sessions: HashMap<String, String>,
     grants: HashMap<String, Vec<LedgerId>>,
     ledgers: HashMap<String, StoredLedger>,
@@ -74,20 +74,18 @@ impl LedgerStore for InMemoryStore {
                 std::io::Error::new(std::io::ErrorKind::AlreadyExists, "account exists").into(),
             );
         }
-        inner
-            .accounts
-            .insert(name.to_owned(), password_hash.to_owned());
+        inner.accounts.insert(
+            name.to_owned(),
+            AccountRecord {
+                name: name.to_owned(),
+                password_hash: password_hash.to_owned(),
+                is_admin: false,
+            },
+        );
         Ok(())
     }
     async fn get_account(&self, name: &str) -> Result<Option<AccountRecord>> {
-        Ok(self
-            .lock_inner()
-            .accounts
-            .get(name)
-            .map(|hash| AccountRecord {
-                name: name.to_owned(),
-                password_hash: hash.clone(),
-            }))
+        Ok(self.lock_inner().accounts.get(name).cloned())
     }
     async fn list_accounts(&self) -> Result<Vec<String>> {
         let mut names: Vec<_> = self.lock_inner().accounts.keys().cloned().collect();
@@ -96,12 +94,12 @@ impl LedgerStore for InMemoryStore {
     }
     async fn set_account_password(&self, name: &str, password_hash: &str) -> Result<()> {
         let mut inner = self.lock_inner();
-        let Some(hash) = inner.accounts.get_mut(name) else {
+        let Some(account) = inner.accounts.get_mut(name) else {
             return Err(
                 std::io::Error::new(std::io::ErrorKind::NotFound, "account not found").into(),
             );
         };
-        *hash = password_hash.to_owned();
+        account.password_hash = password_hash.to_owned();
         inner.sessions.retain(|_, account| account != name);
         Ok(())
     }
