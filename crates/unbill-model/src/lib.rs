@@ -22,7 +22,7 @@ pub mod validation;
 pub mod verified_bridge;
 
 pub use amendment::EffectiveBills;
-pub use bill::{Bill, NewBill, Share};
+pub use bill::{Bill, NewBill, Share, format_cents};
 pub use ble::{BleConnectPath, BlePeer, BlePeerPhase, BleSnapshot, BleState};
 pub use currency::Currency;
 pub use device_label::DeviceLabel;

@@ -104,16 +104,19 @@ and animates in and out via CSS transitions on a wrapper element.
 `SettingsNavGroup` renders a titled group of navigation items.
 
 `bill_editor.rs` owns the shared bill editor draft model.
-Custom share weights stay as raw text until submission.
-Preview parsing is tolerant and supports simple addition and subtraction expressions.
+Amount and custom share fields use the same arithmetic text input.
+Drafts preserve the typed expression while preview and save evaluate it through
+the model. Amounts accept signed decimal totals, including zero. Custom weights
+use integer terms and must resolve to positive whole numbers.
 The save-request builder performs strict amount, description, participant,
 and share-weight validation through the shared model rules.
 Amount conversion returns a validation error if the cent value overflows.
-Local Clippy allowances document bounded ASCII parsing, collection-derived display indices,
+Local Clippy allowances document collection-derived display indices
 and the practical lifetime bound on the toast counter.
 The editor requests both sides of a split through an asynchronous calculation callback;
 it does not allocate cents locally.
-Only results matching the current draft are displayed, and calculation errors stay inline.
+Only results matching the current draft are displayed. Inline errors track
+the current input so correcting a rejected expression clears the error.
 Amendments use the previous bill ID as the preview seed;
 new drafts use a fixed placeholder ID, since saving assigns a fresh bill ID.
 

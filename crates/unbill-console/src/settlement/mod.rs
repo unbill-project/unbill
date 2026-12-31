@@ -71,12 +71,12 @@ pub fn compute_settlement(ledger: &Ledger) -> Settlement {
 
 /// Compute the per-user cent amounts from a share list and a total.
 ///
-/// Each user receives `floor((total_cents × share_weight) / total_weight)`.
+/// Each user receives `floor((abs(total_cents) × share_weight) / total_weight)`.
 /// The rounding remainder is distributed one cent at a time to consecutive
 /// users starting at `bill_id mod len(shares)`, making the result deterministic
 /// across 32- and 64-bit peers for the same bill.
 ///
-/// Delegates to the formally verified `split_shares` in `unbill-console-verified`.
+/// A refund negates the rounded allocations, including the remainder cents.
 pub fn split_shares(
     shares: &[crate::model::Share],
     total_cents: i64,
@@ -99,7 +99,7 @@ pub fn split_shares(
         .collect();
     let verified_amounts = unbill_console_verified::settlement::exec::split_shares(
         &model_shares,
-        total_cents,
+        total_cents.abs(),
         bill_id.to_u128(),
     );
 
@@ -107,7 +107,14 @@ pub fn split_shares(
     verified_amounts
         .into_iter()
         .zip(shares)
-        .map(|(amount, share)| (share.user_id, amount))
+        .map(|(amount, share)| {
+            #[allow(
+                clippy::arithmetic_side_effects,
+                reason = "The verified splitter bounds allocations between zero and i32::MAX"
+            )]
+            let signed = if total_cents < 0 { -amount } else { amount };
+            (share.user_id, signed)
+        })
         .collect()
 }
 // sirno:witness:settlement:end
@@ -588,9 +595,10 @@ mod tests {
             let amounts = split_shares(&shares, total, bid(42));
             let sum: i64 = amounts.iter().map(|(_, c)| c).sum();
             assert_eq!(sum, total, "conservation violated for total={total}");
-            for (_, c) in &amounts {
-                assert!(*c >= 0, "negative amount for total={total}");
-            }
+            let refund = split_shares(&shares, -total, bid(42));
+            let reversed: Vec<_> = amounts.iter().map(|(id, cents)| (*id, -cents)).collect();
+            assert_eq!(refund, reversed, "refund rounding for total={total}");
+            assert!(amounts.iter().all(|(_, cents)| *cents >= 0));
         }
     }
 

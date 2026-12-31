@@ -5,7 +5,7 @@ use ratatui::{
     widgets::{Block, Paragraph},
 };
 use unbill_console::error::Result;
-use unbill_console::model::{BillId, LedgerId, Share, User, UserId};
+use unbill_console::model::{BillId, LedgerId, Share, User, UserId, format_cents};
 use unbill_console::service::UnbillConsole;
 
 use crate::app::{AppState, parse_amount_cents};
@@ -112,10 +112,8 @@ fn render_view(frame: &mut Frame, area: Rect, block: Block, state: &AppState, sv
         };
         // sirno:witness:unbill-tui:end
 
-        let dollars = bill.amount_cents / 100;
-        let cents = bill.amount_cents.abs() % 100;
         frame.render_widget(
-            Paragraph::new(format!("Amount: ${}.{:02}", dollars, cents)),
+            Paragraph::new(format!("Amount: ${}", format_cents(bill.amount_cents))),
             rows[1],
         );
 
@@ -132,26 +130,16 @@ fn render_view(frame: &mut Frame, area: Rect, block: Block, state: &AppState, sv
         for ((user_id, cents), row) in split.payer_amounts.iter().zip(&mut available_rows) {
             let name = resolve_user_name(user_id, &state.users);
             frame.render_widget(
-                Paragraph::new(format!(
-                    "  pays: {}  ${}.{:02}",
-                    name,
-                    cents / 100,
-                    cents.abs() % 100
-                ))
-                .style(Style::default().fg(Color::DarkGray)),
+                Paragraph::new(format!("  pays: {name}  ${}", format_cents(*cents)))
+                    .style(Style::default().fg(Color::DarkGray)),
                 row,
             );
         }
         for ((user_id, cents), row) in split.payee_amounts.iter().zip(available_rows) {
             let name = resolve_user_name(user_id, &state.users);
             frame.render_widget(
-                Paragraph::new(format!(
-                    "  owes: {}  ${}.{:02}",
-                    name,
-                    cents / 100,
-                    cents.abs() % 100
-                ))
-                .style(Style::default().fg(Color::DarkGray)),
+                Paragraph::new(format!("  owes: {name}  ${}", format_cents(*cents)))
+                    .style(Style::default().fg(Color::DarkGray)),
                 row,
             );
         }
@@ -336,9 +324,8 @@ fn render_participants(
 
 // sirno:witness:unbill-tui:begin
 fn build_preview(editor: &BillEditor, svc: &UnbillConsole) -> Result<String> {
-    let amount_cents = match parse_amount_cents(&editor.amount_str) {
-        Some(v) if v >= 0 => v,
-        _ => return Ok(String::new()),
+    let Some(amount_cents) = parse_amount_cents(&editor.amount_str) else {
+        return Ok(String::new());
     };
     let payer_shares: Vec<Share> = editor
         .payers
@@ -373,7 +360,7 @@ fn build_preview(editor: &BillEditor, svc: &UnbillConsole) -> Result<String> {
                 .find(|r| r.user.user_id == *uid)
                 .map(|r| r.user.display_name.as_str())
                 .unwrap_or("?");
-            format!("{}: ${}.{:02}", name, cents / 100, cents.abs() % 100)
+            format!("{name}: ${}", format_cents(*cents))
         })
         .collect();
     Ok(parts.join("  "))

@@ -1,6 +1,6 @@
 ---
 core.name: Invariant Well Formedness
-core.desc: Bill totals and shares are non-negative; every share is attributed to an actual participant; the payer is a known member.
+core.desc: Bills have bounded signed totals and positive share weights for ledger members.
 core.category:
   - core.concept
 core.belongs:
@@ -11,7 +11,8 @@ core.refines:
 
 Well-formedness.
 
-Bill totals and shares are non-negative.
+Bill totals are signed and bounded in magnitude. Both sides have at least
+one participant and each weight is a positive integer.
 Every share is attributed to an actual participant of the bill.
 The payer is a known member of the ledger.
 

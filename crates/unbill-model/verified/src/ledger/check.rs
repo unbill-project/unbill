@@ -40,8 +40,6 @@ pub enum AddDeviceError {
 
 #[cfg_attr(feature = "thiserror", derive(Debug, thiserror::Error))]
 pub enum AddBillError {
-    #[cfg_attr(feature = "thiserror", error("negative amount"))]
-    NegativeAmount,
     #[cfg_attr(feature = "thiserror", error("amount too large"))]
     AmountTooLarge,
     #[cfg_attr(feature = "thiserror", error("no payers"))]
@@ -278,10 +276,7 @@ pub fn check_add_bill(ledger: &LedgerState, bill: &Bill) -> (result: Result<(), 
     ensures result.is_ok() ==> spec::exec_add_bill_requires(ledger@, bill@),
 {
     // --- Amount ---
-    if bill.amount_cents < 0 {
-        return Err(AddBillError::NegativeAmount);
-    }
-    if bill.amount_cents > MAX_AMOUNT_CENTS {
+    if bill.amount_cents < -MAX_AMOUNT_CENTS || bill.amount_cents > MAX_AMOUNT_CENTS {
         return Err(AddBillError::AmountTooLarge);
     }
 

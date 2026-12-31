@@ -2,9 +2,10 @@ use std::collections::HashMap;
 
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
-use unbill_model::validation;
+use unbill_model::{format_cents, validation};
 
 use crate::button::{ButtonTone, IconButton, IconButtonKind, TagPill};
+use crate::input::ArithmeticInput;
 use crate::layout::{FieldBlock, ScreenFrame, SectionCard};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,7 +176,7 @@ pub fn amend_bill_seed(
                     .to_string(),
             })
             .collect(),
-        amount_text: format_cents_for_input(bill.amount_cents),
+        amount_text: format_cents(bill.amount_cents),
         share_mode,
         share_rows: users
             .iter()
@@ -194,11 +195,32 @@ pub fn amend_bill_seed(
     }
 }
 
-// sirno:witness:ui-components:begin
-pub fn parse_amount_text(input: &str) -> Result<i64, String> {
-    validation::parse_bill_amount_text(input)
+pub use unbill_model::validation::parse_bill_amount_text as parse_amount_text;
+
+fn selected_shares(
+    rows: &[BillShareDraft],
+    mode: ShareMode,
+    role: &str,
+) -> Result<Vec<BillShareInput>, String> {
+    let selected = rows
+        .iter()
+        .filter(|row| row.included)
+        .map(|row| {
+            let shares = match mode {
+                ShareMode::Equal => 1,
+                ShareMode::Custom => validation::parse_share_weight_text(&row.shares)?,
+            };
+            Ok(BillShareInput {
+                user_id: row.user_id.clone(),
+                shares,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    if selected.is_empty() {
+        return Err(format!("Select at least one {role} before saving."));
+    }
+    Ok(selected)
 }
-// sirno:witness:ui-components:end
 
 pub fn build_bill_save_request(
     prev_bill_id: Option<String>,
@@ -212,55 +234,8 @@ pub fn build_bill_save_request(
     let amount_cents = parse_amount_text(amount_text)?;
     validation::bill_description(&description)?;
 
-    let active_payer_rows = payer_rows
-        .iter()
-        .filter(|row| row.included)
-        .collect::<Vec<_>>();
-
-    if active_payer_rows.is_empty() {
-        return Err("Select at least one payer before saving.".to_owned());
-    }
-
-    let payers = active_payer_rows
-        .into_iter()
-        .map(|row| {
-            let shares = if payer_mode == ShareMode::Equal {
-                1
-            } else {
-                parse_required_share_weight(&row.shares, validation::SHARE_WEIGHT_ERROR)?
-            };
-
-            Ok(BillShareInput {
-                user_id: row.user_id.clone(),
-                shares,
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-
-    let active_share_rows = share_rows
-        .iter()
-        .filter(|share_row| share_row.included)
-        .collect::<Vec<_>>();
-
-    if active_share_rows.is_empty() {
-        return Err("Select at least one payee before saving.".to_owned());
-    }
-
-    let shares = active_share_rows
-        .into_iter()
-        .map(|share_row| {
-            let shares = if share_mode == ShareMode::Equal {
-                1
-            } else {
-                parse_required_share_weight(&share_row.shares, validation::SHARE_WEIGHT_ERROR)?
-            };
-
-            Ok(BillShareInput {
-                user_id: share_row.user_id.clone(),
-                shares,
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+    let payers = selected_shares(payer_rows, payer_mode, "payer")?;
+    let shares = selected_shares(share_rows, share_mode, "payee")?;
 
     Ok(BillSaveRequest {
         prev_bill_id,
@@ -271,12 +246,90 @@ pub fn build_bill_save_request(
     })
 }
 
-pub fn share_lookup_shares(share_rows: &[BillShareDraft], user_id: &str) -> String {
-    share_rows
-        .iter()
-        .find(|share_row| share_row.user_id == user_id)
-        .map(|share_row| share_row.shares.clone())
-        .unwrap_or_else(|| "1".to_owned())
+#[component]
+fn ShareSection(
+    title: &'static str,
+    currency: String,
+    mode: RwSignal<ShareMode>,
+    rows: RwSignal<Vec<BillShareDraft>>,
+    amounts: Memo<Option<Vec<BillShareAmount>>>,
+) -> impl IntoView {
+    // The participants are fixed for this draft. Keep each input mounted while
+    // its text changes so typing a multi-term expression retains focus.
+    let participants = rows.get_untracked();
+    let archived_count = participants.iter().filter(|row| row.archived).count();
+    let render_rows = |archived| {
+        participants.iter().enumerate()
+            .filter(|(_, row)| row.archived == archived)
+            .map(|(index, row)| {
+                let user_id = row.user_id.clone();
+                let name = row.display_name.clone();
+                let label = format!("{name} shares");
+                let currency = currency.clone();
+                let included = move || rows.with(|items| items.get(index).is_some_and(|r| r.included));
+                let weight = Signal::derive(move || rows.with(|items| {
+                    items.get(index).map(|r| r.shares.clone()).unwrap_or_default()
+                }));
+                let set_weight = Callback::new(move |value| rows.update(|items| {
+                    if let Some(item) = items.get_mut(index) {
+                        item.shares = value;
+                    }
+                }));
+                let preview = move || amounts.with(|values| {
+                    let Some(values) = values else { return "—".to_owned() };
+                    let cents = values.iter().find(|a| a.user_id == user_id)
+                        .map_or(0, |a| a.amount_cents);
+                    format_money(cents, &currency)
+                });
+                view! {
+                    <div class="share-row">
+                        <label class="share-toggle">
+                            <input
+                                type="checkbox"
+                                prop:checked=included
+                                on:change=move |event| rows.update(|items| {
+                                    if let Some(item) = items.get_mut(index) {
+                                        item.included = event_target_checked(&event);
+                                    }
+                                })
+                            />
+                            <span>{name}</span>
+                        </label>
+                        <div class="share-side">
+                            <Show when=move || mode.get() == ShareMode::Custom
+                                fallback=|| view! { <TagPill label="1 share".to_owned() active=true /> }
+                            >
+                                <ArithmeticInput class="share-input" label=label.clone()
+                                    value=weight on_change=set_weight placeholder="1+2" />
+                            </Show>
+                            <span class="share-amount">{preview}</span>
+                        </div>
+                    </div>
+                }
+            }).collect_view()
+    };
+    let active = render_rows(false);
+    let archived = render_rows(true);
+    view! {
+        <SectionCard title=title.to_owned()>
+            <div class="stack-gap">
+                <div class="chip-row">
+                    {[(ShareMode::Equal, "Equal split"), (ShareMode::Custom, "Custom shares")]
+                        .into_iter().map(|(choice, label)| view! {
+                            <button type="button" class="tag-pill"
+                                class:tag-pill-active=move || mode.get() == choice
+                                on:click=move |_| mode.set(choice)
+                            >{label}</button>
+                        }).collect_view()}
+                </div>
+                <div>{active}</div>
+                <details hidden=archived_count == 0>
+                    <summary>{format!("Archived ({archived_count})")}</summary>
+                    {archived}
+                </details>
+            </div>
+        </SectionCard>
+    }
 }
 
 #[component]
@@ -298,14 +351,10 @@ where
     let amount_text = RwSignal::new(seed.amount_text);
     let payer_mode = RwSignal::new(seed.payer_mode);
     let payer_rows = RwSignal::new(seed.payer_rows);
-    let payer_archived_open = RwSignal::new(false);
     let share_mode = RwSignal::new(seed.share_mode);
     let share_rows = RwSignal::new(seed.share_rows);
-    let share_archived_open = RwSignal::new(false);
-    let validation_error = RwSignal::new(None::<String>);
+    let show_save_errors = RwSignal::new(false);
     let currency_field_value = currency.clone();
-    let payer_currency = currency.clone();
-    let split_currency = currency.clone();
 
     // sirno:witness:ui-components:begin
     // Saving assigns a fresh ID; this seed only keeps draft rounding stable.
@@ -352,26 +401,20 @@ where
     };
     // sirno:witness:ui-components:end
 
-    let save_click = move |_| {
-        let current_payer_rows = payer_rows.get();
-        let current_share_rows = share_rows.get();
-        let current_amount_text = amount_text.get();
-
-        match build_bill_save_request(
+    let save_request = Memo::new(move |_| {
+        build_bill_save_request(
             prev_bill_id.clone(),
             description.get(),
             payer_mode.get(),
-            &current_payer_rows,
-            &current_amount_text,
+            &payer_rows.get(),
+            &amount_text.get(),
             share_mode.get(),
-            &current_share_rows,
-        ) {
-            Ok(request) => {
-                validation_error.set(None);
-                on_save.run(request);
-            }
-            Err(error) => validation_error.set(Some(error)),
-        }
+            &share_rows.get(),
+        )
+    });
+    let save_click = move |_| match save_request.get_untracked() {
+        Ok(request) => on_save.run(request),
+        Err(_) => show_save_errors.set(true),
     };
 
     view! {
@@ -404,10 +447,11 @@ where
 
                         <div class="field-grid">
                             <FieldBlock label="Amount".to_owned()>
-                                <input
-                                    class="ui-input"
-                                    prop:value=move || amount_text.get()
-                                    on:input=move |event| amount_text.set(event_target_value(&event))
+                                <ArithmeticInput
+                                    label="Amount"
+                                    value=amount_text
+                                    placeholder="12.50 - 2"
+                                    on_change=Callback::new(move |value| amount_text.set(value))
                                 />
                             </FieldBlock>
                             <FieldBlock label="Currency".to_owned()>
@@ -417,228 +461,24 @@ where
                     </div>
                 </SectionCard>
 
-                <SectionCard
-                    title="Who paid".to_owned()
-                >
-                    <div class="stack-gap">
-                        <div class="chip-row">
-                            <button
-                                type="button"
-                                class=move || {
-                                    if payer_mode.get() == ShareMode::Equal {
-                                        "tag-pill tag-pill-active"
-                                    } else {
-                                        "tag-pill"
-                                    }
-                                }
-                                on:click=move |_| payer_mode.set(ShareMode::Equal)
-                            >
-                                "Equal split"
-                            </button>
-                            <button
-                                type="button"
-                                class=move || {
-                                    if payer_mode.get() == ShareMode::Custom {
-                                        "tag-pill tag-pill-active"
-                                    } else {
-                                        "tag-pill"
-                                    }
-                                }
-                                on:click=move |_| payer_mode.set(ShareMode::Custom)
-                            >
-                                "Custom shares"
-                            </button>
-                        </div>
-
-                        {move || {
-                            let current_mode = payer_mode.get();
-                            let current_rows = payer_rows.get();
-
-                            [false, true].into_iter().map(|archived| {
-                                let count = current_rows.iter().filter(|row| row.archived == archived).count();
-                            let rendered = current_rows.iter()
-                                .filter(|row| row.archived == archived)
-                                .map(|row| {
-                                    let user_id = row.user_id.clone();
-                                    let toggle_user_id = user_id.clone();
-                                    let share_user_id = user_id.clone();
-                                    let share_value_user_id = user_id.clone();
-                                    let display_name = row.display_name.clone();
-                                    let currency = payer_currency.clone();
-                                    let preview_text = move || {
-                                        current_split().and_then(Result::ok).map(|split| {
-                                            let cents = split.payer_amounts.iter()
-                                                .find(|amount| amount.user_id == user_id)
-                                                .map_or(0, |amount| amount.amount_cents);
-                                            format_money(cents, &currency)
-                                        }).unwrap_or_else(|| "—".to_owned())
-                                    };
-
-                                    view! {
-                                        <div class="share-row">
-                                            <label class="share-toggle">
-                                                <input
-                                                    type="checkbox"
-                                                    prop:checked=row.included
-                                                    on:change=move |event| {
-                                                        let checked = event_target_checked(&event);
-                                                        payer_rows.update(|items| {
-                                                            if let Some(item) = items.iter_mut().find(|item| item.user_id == toggle_user_id) {
-                                                                item.included = checked;
-                                                            }
-                                                        });
-                                                    }
-                                                />
-                                                <span>{display_name}</span>
-                                            </label>
-
-                                            <div class="share-side">
-                                                {if current_mode == ShareMode::Custom {
-                                                    view! {
-                                                        <input
-                                                            class="share-input"
-                                                            prop:value=share_lookup_shares(&payer_rows.get(), &share_value_user_id).to_string()
-                                                            on:input=move |event| {
-                                                                let value = event_target_value(&event);
-                                                                payer_rows.update(|items| {
-                                                                    if let Some(item) = items.iter_mut().find(|item| item.user_id == share_user_id) {
-                                                                        item.shares = value.clone();
-                                                                    }
-                                                                });
-                                                            }
-                                                        />
-                                                    }
-                                                        .into_any()
-                                                } else {
-                                                    view! { <TagPill label="1 share".to_owned() active=true /> }.into_any()
-                                                }}
-                                                <span class="share-amount">{preview_text}</span>
-                                            </div>
-                                        </div>
-                                    }
-                                })
-                                .collect_view();
-                                if archived {
-                                    view! { <details hidden=count == 0 prop:open=payer_archived_open.get()><summary on:click=move |event| { event.prevent_default(); payer_archived_open.update(|open| *open = !*open); }>{format!("Archived ({count})")}</summary>{rendered}</details> }.into_any()
-                                } else { view! { <div>{rendered}</div> }.into_any() }
-                            }).collect_view()
-                        }}
-                    </div>
-                </SectionCard>
-
-                <SectionCard
-                    title="Share split".to_owned()
-                >
-                    <div class="stack-gap">
-                        <div class="chip-row">
-                            <button
-                                type="button"
-                                class=move || {
-                                    if share_mode.get() == ShareMode::Equal {
-                                        "tag-pill tag-pill-active"
-                                    } else {
-                                        "tag-pill"
-                                    }
-                                }
-                                on:click=move |_| share_mode.set(ShareMode::Equal)
-                            >
-                                "Equal split"
-                            </button>
-                            <button
-                                type="button"
-                                class=move || {
-                                    if share_mode.get() == ShareMode::Custom {
-                                        "tag-pill tag-pill-active"
-                                    } else {
-                                        "tag-pill"
-                                    }
-                                }
-                                on:click=move |_| share_mode.set(ShareMode::Custom)
-                            >
-                                "Custom shares"
-                            </button>
-                        </div>
-
-                        {move || {
-                            let current_mode = share_mode.get();
-                            let current_rows = share_rows.get();
-
-                            [false, true].into_iter().map(|archived| {
-                                let count = current_rows.iter().filter(|row| row.archived == archived).count();
-                            let rendered = current_rows.iter()
-                                .filter(|row| row.archived == archived)
-                                .map(|share_row| {
-                                    let user_id = share_row.user_id.clone();
-                                    let toggle_user_id = user_id.clone();
-                                    let share_user_id = user_id.clone();
-                                    let share_value_user_id = user_id.clone();
-                                    let display_name = share_row.display_name.clone();
-                                    let currency = split_currency.clone();
-                                    let preview_text = move || {
-                                        current_split().and_then(Result::ok).map(|split| {
-                                            let cents = split.payee_amounts.iter()
-                                                .find(|amount| amount.user_id == user_id)
-                                                .map_or(0, |amount| amount.amount_cents);
-                                            format_money(cents, &currency)
-                                        }).unwrap_or_else(|| "—".to_owned())
-                                    };
-
-                                    view! {
-                                        <div class="share-row">
-                                            <label class="share-toggle">
-                                                <input
-                                                    type="checkbox"
-                                                    prop:checked=share_row.included
-                                                    on:change=move |event| {
-                                                        let checked = event_target_checked(&event);
-                                                        share_rows.update(|items| {
-                                                            if let Some(item) = items.iter_mut().find(|item| item.user_id == toggle_user_id) {
-                                                                item.included = checked;
-                                                            }
-                                                        });
-                                                    }
-                                                />
-                                                <span>{display_name}</span>
-                                            </label>
-
-                                            <div class="share-side">
-                                                {if current_mode == ShareMode::Custom {
-                                                    view! {
-                                                        <input
-                                                            class="share-input"
-                                                            prop:value=share_lookup_shares(&share_rows.get(), &share_value_user_id).to_string()
-                                                            on:input=move |event| {
-                                                                let value = event_target_value(&event);
-                                                                share_rows.update(|items| {
-                                                                    if let Some(item) = items.iter_mut().find(|item| item.user_id == share_user_id) {
-                                                                        item.shares = value.clone();
-                                                                    }
-                                                                });
-                                                            }
-                                                        />
-                                                    }
-                                                        .into_any()
-                                                } else {
-                                                    view! { <TagPill label="1 share".to_owned() active=true /> }.into_any()
-                                                }}
-                                                <span class="share-amount">{preview_text}</span>
-                                            </div>
-                                        </div>
-                                    }
-                                })
-                                .collect_view();
-                                if archived {
-                                    view! { <details hidden=count == 0 prop:open=share_archived_open.get()><summary on:click=move |event| { event.prevent_default(); share_archived_open.update(|open| *open = !*open); }>{format!("Archived ({count})")}</summary>{rendered}</details> }.into_any()
-                                } else { view! { <div>{rendered}</div> }.into_any() }
-                            }).collect_view()
-                        }}
-                    </div>
-                </SectionCard>
+                <ShareSection
+                    title="Who paid"
+                    currency=currency.clone()
+                    mode=payer_mode
+                    rows=payer_rows
+                    amounts=Memo::new(move |_| current_split().and_then(Result::ok).map(|s| s.payer_amounts))
+                />
+                <ShareSection
+                    title="Share split"
+                    currency=currency.clone()
+                    mode=share_mode
+                    rows=share_rows
+                    amounts=Memo::new(move |_| current_split().and_then(Result::ok).map(|s| s.payee_amounts))
+                />
 
                 {move || {
-                    validation_error
-                        .get()
-                        .or_else(|| current_split().and_then(Result::err))
+                    let error = if show_save_errors.get() { save_request.get().err() } else { None };
+                    error.or_else(|| current_split().and_then(Result::err))
                         .map(|error| view! { <p class="form-error">{error}</p> }.into_any())
                 }}
             </div>
@@ -646,112 +486,9 @@ where
     }
 }
 
-fn parse_required_share_weight(input: &str, error: &str) -> Result<u32, String> {
-    let value = parse_share_weight(input).ok_or_else(|| error.to_owned())?;
-    validation::share_weight(value)?;
-    Ok(value)
-}
-
-fn parse_share_weight(input: &str) -> Option<u32> {
-    parse_share_weight_expression(input)
-        .filter(|shares| *shares >= 0 && *shares <= u32::MAX as i64)
-        .map(|shares| shares as u32)
-}
-
-fn parse_share_weight_expression(input: &str) -> Option<i64> {
-    let mut parser = ShareWeightParser::new(input);
-    let value = parser.parse_expression()?;
-    parser.finish().then_some(value)
-}
-
-struct ShareWeightParser<'a> {
-    input: &'a str,
-    position: usize,
-}
-
-impl<'a> ShareWeightParser<'a> {
-    fn new(input: &'a str) -> Self {
-        Self { input, position: 0 }
-    }
-
-    fn parse_expression(&mut self) -> Option<i64> {
-        let mut total = self.parse_number()?;
-
-        loop {
-            self.skip_whitespace();
-            let Some(operator) = self.peek_byte() else {
-                return Some(total);
-            };
-
-            #[allow(
-                clippy::arithmetic_side_effects,
-                reason = "peek_byte succeeded, so advancing once cannot exceed input.len()"
-            )]
-            match operator {
-                b'+' => {
-                    self.position += 1;
-                    total = total.checked_add(self.parse_number()?)?;
-                }
-                b'-' => {
-                    self.position += 1;
-                    total = total.checked_sub(self.parse_number()?)?;
-                }
-                _ => return None,
-            }
-        }
-    }
-
-    fn parse_number(&mut self) -> Option<i64> {
-        self.skip_whitespace();
-        let start = self.position;
-
-        #[allow(
-            clippy::arithmetic_side_effects,
-            reason = "Each increment follows a successful bounds-checked byte lookup"
-        )]
-        while matches!(self.peek_byte(), Some(byte) if byte.is_ascii_digit()) {
-            self.position += 1;
-        }
-
-        if self.position == start {
-            return None;
-        }
-
-        #[allow(
-            clippy::string_slice,
-            reason = "The cursor stays within input and advances only over ASCII, preserving UTF-8 boundaries"
-        )]
-        let number = &self.input[start..self.position];
-        number.parse::<i64>().ok()
-    }
-
-    fn finish(&mut self) -> bool {
-        self.skip_whitespace();
-        self.position == self.input.len()
-    }
-
-    fn skip_whitespace(&mut self) {
-        #[allow(
-            clippy::arithmetic_side_effects,
-            reason = "Each increment follows a successful bounds-checked byte lookup"
-        )]
-        while matches!(self.peek_byte(), Some(byte) if byte.is_ascii_whitespace()) {
-            self.position += 1;
-        }
-    }
-
-    fn peek_byte(&self) -> Option<u8> {
-        self.input.as_bytes().get(self.position).copied()
-    }
-}
-
-fn format_cents_for_input(amount_cents: i64) -> String {
-    format!("{}.{:02}", amount_cents / 100, amount_cents.abs() % 100)
-}
-
 fn format_money(amount_cents: i64, currency: &str) -> String {
     let sign = if amount_cents < 0 { "-" } else { "" };
-    let absolute = amount_cents.abs();
+    let absolute = amount_cents.unsigned_abs();
     format!("{sign}{currency} {}.{:02}", absolute / 100, absolute % 100)
 }
 
@@ -932,13 +669,28 @@ mod tests {
     }
 
     #[test]
-    fn custom_share_drafts_keep_raw_text_before_submission() {
-        let rows = vec![
-            bill_share_draft("alice", true, ""),
-            bill_share_draft("bob", true, "2"),
-        ];
+    fn amending_a_small_refund_preserves_its_sign() {
+        let bill = BillEditorExistingBill {
+            id: "refund".into(),
+            amount_cents: -1,
+            description: "Refund".into(),
+            payers: vec![],
+            payees: vec![],
+        };
+        let seed = amend_bill_seed(&bill, "USD".into(), &[]);
+        assert_eq!(seed.amount_text, "-0.01");
+        assert_eq!(parse_amount_text(&seed.amount_text), Ok(-1));
+    }
 
-        assert_eq!(share_lookup_shares(&rows, "alice"), "");
+    #[test]
+    fn incomplete_share_text_survives_equal_mode_and_fails_only_in_custom_mode() {
+        let rows = vec![bill_share_draft("alice", true, "1+")];
+        assert!(selected_shares(&rows, ShareMode::Equal, "payer").is_ok());
+        assert_eq!(
+            selected_shares(&rows, ShareMode::Custom, "payer"),
+            Err(validation::SHARE_WEIGHT_ERROR.to_owned())
+        );
+        assert_eq!(rows[0].shares, "1+");
     }
 
     #[test]
@@ -964,7 +716,7 @@ mod tests {
     }
 
     #[test]
-    fn bill_save_request_evaluates_share_arithmetic_when_submitted() {
+    fn bill_save_request_evaluates_amount_and_share_arithmetic_together() {
         let payer_rows = vec![bill_share_draft("alice", true, "1+1")];
         let share_rows = vec![
             bill_share_draft("alice", true, "4 - 1"),
@@ -976,11 +728,12 @@ mod tests {
             "Lunch".to_owned(),
             ShareMode::Custom,
             &payer_rows,
-            "21.00",
+            "12.50 + 0,5 - 18",
             ShareMode::Custom,
             &share_rows,
         )
-        .expect("valid share arithmetic should submit");
+        .expect("valid arithmetic should submit");
+        assert_eq!(request.amount_cents, -500);
 
         assert_eq!(
             request.payers,

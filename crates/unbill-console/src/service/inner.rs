@@ -521,8 +521,8 @@ impl UnbillConsole {
     ///
     /// The same calculation serves saved bills and unsaved drafts.
     ///
-    /// Accepts totals from zero through `i32::MAX` cents and nonempty lists of
-    /// positive share weights, with at most `i32::MAX` entries per side. Returns
+    /// Accepts totals up to `i32::MAX` cents in either direction and nonempty
+    /// lists of positive weights with at most `i32::MAX` entries per side. Returns
     /// a validation error if either side is invalid. Ledger membership,
     /// descriptions, and the other requirements for saving a bill are not checked.
     ///
@@ -535,10 +535,10 @@ impl UnbillConsole {
         amount_cents: i64,
         bill_id: BillId,
     ) -> Result<settlement::BillSplit> {
-        if !(0..=i64::from(i32::MAX)).contains(&amount_cents) {
+        const LIMIT: i64 = i32::MAX as i64;
+        if !(-LIMIT..=LIMIT).contains(&amount_cents) {
             return Err(UnbillError::Validation(format!(
-                "split amount must be between 0 and {} cents",
-                i32::MAX
+                "split amount must be between -{LIMIT} and {LIMIT} cents"
             )));
         }
 
@@ -1379,7 +1379,7 @@ mod tests {
         };
         let valid = vec![positive_weight.clone()];
 
-        for amount in [i64::MIN, -1, 2_147_483_648, i64::MAX] {
+        for amount in [i64::MIN, -2_147_483_648, 2_147_483_648, i64::MAX] {
             assert!(matches!(
                 svc.calculate_bill_split(&valid, &valid, amount, bill_id),
                 Err(UnbillError::Validation(_))
@@ -1425,7 +1425,7 @@ mod tests {
             },
         ];
 
-        for total in [0, i64::from(i32::MAX)] {
+        for total in [-i64::from(i32::MAX), 0, i64::from(i32::MAX)] {
             let split = svc.calculate_bill_split(&payers, &payees, total, bill_id)?;
             assert_eq!(split.payer_amounts, vec![(UserId::from_u128(1), total)]);
             assert_eq!(
@@ -1440,7 +1440,7 @@ mod tests {
                 split
                     .payee_amounts
                     .iter()
-                    .all(|(_, cents)| (0..=total).contains(cents))
+                    .all(|(_, cents)| (total.min(0)..=total.max(0)).contains(cents))
             );
             assert_eq!(
                 split,
@@ -1490,6 +1490,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn refund_keeps_roles_and_reverses_the_preview_in_settlement() -> Result<()> {
+        let svc = open().await;
+        let ledger_id = svc
+            .create_ledger(NewLedger {
+                name: "Refunds".into(),
+                currency: usd(),
+            })
+            .await?;
+        seed_users(&svc, ledger_id).await;
+        let original = svc.add_bill(ledger_id, two_way_bill(200)).await?;
+        let bill_id = BillId::from_u128(7);
+        let refund = NewBill {
+            prev: vec![original],
+            ..two_way_bill(-101)
+        };
+        let split =
+            svc.calculate_bill_split(&refund.payers, &refund.payees, refund.amount_cents, bill_id)?;
+        let alice = UserId::from_u128(1);
+        let bob = UserId::from_u128(2);
+        assert_eq!(split.payer_amounts, vec![(alice, -101)]);
+        assert_eq!(split.payee_amounts, vec![(alice, -50), (bob, -51)]);
+        svc.add_bill_with_id(ledger_id, refund, bill_id).await?;
+        let bills = svc.list_bills(ledger_id).await?;
+        assert_eq!(bills.0.len(), 1);
+        assert_eq!(bills.0[0].amount_cents, -101);
+        assert_eq!(bills.0[0].payers[0].user_id, alice);
+        let settlement = svc.settle_ledger(ledger_id).await?;
+        assert_eq!(
+            settlement.transactions,
+            vec![settlement::Transaction {
+                from_user_id: alice,
+                to_user_id: bob,
+                amount_cents: 51,
+            }]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn zero_amount_amendment_preserves_history_and_clears_settlement() -> Result<()> {
         let store = mem_store();
         let channel = MockAsymChannel::new(Arc::clone(&store)).await;
@@ -1503,7 +1542,11 @@ mod tests {
         seed_users(&svc, ledger_id).await;
 
         assert!(matches!(
-            svc.add_bill(ledger_id, two_way_bill(-1)).await,
+            svc.add_bill(
+                ledger_id,
+                two_way_bill(-crate::model::validation::MAX_BILL_AMOUNT_CENTS - 1),
+            )
+            .await,
             Err(UnbillError::Validation(_))
         ));
         assert!(matches!(

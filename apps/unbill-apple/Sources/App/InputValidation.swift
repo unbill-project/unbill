@@ -33,16 +33,12 @@ enum InputValidation {
         message { try validateBillDescription(description: value) }
     }
 
-    static func shareWeight(_ value: UInt32) -> String? {
-        message { try validateShareWeight(shares: value) }
-    }
-
     static func parseShareWeight(_ text: String) throws -> UInt32 {
-        guard let value = UInt32(text) else {
-            throw BillInputError.invalid(shareWeight(0) ?? "Invalid share weight.")
+        do {
+            return try parseShareWeightText(input: text)
+        } catch {
+            throw BillInputError.invalid(detail(error))
         }
-        if let error = shareWeight(value) { throw BillInputError.invalid(error) }
-        return value
     }
 
     static func ledgerName(_ value: String) -> String? {

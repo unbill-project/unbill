@@ -147,13 +147,9 @@ pub fn settlement_out(s: &Settlement) -> SettlementOut {
 // Formatting helpers
 // ---------------------------------------------------------------------------
 
-/// Format an integer cent value as a decimal string (e.g. 1250 → "12.50").
-pub fn fmt_amount(cents: i64) -> String {
-    format!("{}.{:02}", cents / 100, cents.abs() % 100)
-}
+pub use unbill_console::model::format_cents as fmt_amount;
 
-/// Parse a decimal amount string into integer cents (e.g. "12.50" → 1250).
-/// Whole numbers are treated as full currency units (e.g. "12" → 1200).
+/// Evaluate a signed decimal expression in integer cents.
 // sirno:witness:unbill-cli:begin
 pub fn parse_amount(s: &str) -> anyhow::Result<i64> {
     unbill_console::model::validation::parse_bill_amount_text(s).map_err(anyhow::Error::msg)
@@ -175,12 +171,14 @@ pub fn truncate(s: &str, max: usize) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_amount;
+    use super::{fmt_amount, parse_amount};
 
     #[test]
     fn amount_parsing_handles_cent_boundaries() -> anyhow::Result<()> {
         for (input, expected) in [
             ("0", 0),
+            ("1.09 - 1.10", -1),
+            ("-0.32", -32),
             ("12", 1200),
             ("12.", 1200),
             ("12.3", 1230),
@@ -189,6 +187,7 @@ mod tests {
             ("20000000.00", 2_000_000_000),
         ] {
             assert_eq!(parse_amount(input)?, expected, "{input}");
+            assert_eq!(parse_amount(&fmt_amount(expected))?, expected);
         }
         for input in [
             "92233720368547759",

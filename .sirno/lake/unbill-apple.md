@@ -128,10 +128,10 @@ participant control is used for active and archived members in both sections.
 UniFFI allocates a real bill ID when a draft opens; preview and save use that same ID,
 so displayed amounts match saved amounts. Amendments allocate a new ID rather than
 reusing the original bill ID. Amendments preserve archived
-participants and original weights. The Apple editor calls the shared Rust
-decimal parser and Garde-backed field validators through UniFFI. Decimal input
-accepts zero for new bills and amendments and rejects excess precision,
-negative amounts, and overflow with the same messages as the other frontends.
+participants and original weights. Amounts and custom shares use one text field
+component with access to the plus and minus keys. The shared Rust expression
+parser and Garde validators run through UniFFI. Amounts can resolve to zero
+or negative cents, while weights must resolve to positive integers.
 Bill rows show participants and timestamps with neutral text styling. On iOS,
 swiping left reveals an Edit action. Mac Catalyst bill rows are selectable across
 the whole row and show a large neutral trailing chevron that opens the third column;

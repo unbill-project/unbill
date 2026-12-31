@@ -4,13 +4,10 @@ use ratatui::{
     style::{Color, Modifier, Style},
     widgets::{Block, Paragraph},
 };
+use unbill_console::model::format_cents;
 
 use crate::app::AppState;
 use crate::pane::Pane;
-
-fn format_cents(cents: i64) -> String {
-    format!("{}.{:02}", cents / 100, cents.abs() % 100)
-}
 
 pub fn render(frame: &mut Frame, area: Rect, state: &AppState) {
     let focused = state.focused_pane == Pane::Bills;

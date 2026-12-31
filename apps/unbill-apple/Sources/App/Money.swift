@@ -3,7 +3,8 @@ import Foundation
 // Cents + ISO currency code -> localized currency string.
 enum Money {
     static func input(cents: Int64) -> String {
-        String(cents / 100) + "." + String(format: "%02lld", cents % 100)
+        let sign = cents < 0 ? "-" : ""
+        return sign + String(cents.magnitude / 100) + "." + String(format: "%02llu", cents.magnitude % 100)
     }
 
     static func string(cents: Int64, currency: String) -> String {

@@ -607,9 +607,8 @@ async fn try_confirm_editor(state: &mut AppState, svc: &Arc<UnbillConsole>) {
                 };
             }
         };
-        if let Some(message) = validation::bill_amount(amount_cents)
+        if let Some(message) = validation::bill_description(&description)
             .err()
-            .or_else(|| validation::bill_description(&description).err())
             .or_else(|| {
                 editor
                     .payers
@@ -1048,11 +1047,7 @@ fn build_amend_editor(ledger_id: LedgerId, bill: &Bill, mut users: Vec<User>) ->
         })
         .collect();
 
-    let amount_str = format!(
-        "{}.{:02}",
-        bill.amount_cents / 100,
-        bill.amount_cents.abs() % 100
-    );
+    let amount_str = unbill_console::model::format_cents(bill.amount_cents);
 
     BillEditor {
         ledger_id,
@@ -1157,6 +1152,8 @@ mod tests {
         for (input, expected) in [
             ("0", 0),
             ("0.00", 0),
+            ("-0.01", -1),
+            ("1-1.50", -50),
             ("12", 1200),
             ("12.", 1200),
             ("12.3", 1230),
@@ -1170,7 +1167,7 @@ mod tests {
             "92233720368547759",
             "92233720368547758.08",
             "-92233720368547759",
-            "-0.01",
+            "-20000000.01",
             "12.345",
             "20000000.01",
         ] {

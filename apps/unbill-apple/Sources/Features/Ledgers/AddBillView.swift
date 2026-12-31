@@ -56,9 +56,7 @@ struct AddBillView: View {
                     TextField("Description", text: $description)
                     HStack {
                         Text(currency).foregroundStyle(.secondary)
-                        TextField("Amount", text: $amount)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
+                        ArithmeticField(title: "Amount", text: $amount)
                     }
                 }
                 Section("Paid by") {
@@ -126,15 +124,13 @@ struct AddBillView: View {
                 HStack {
                     if custom {
                         Text("Shares")
-                        TextField("Shares", text: Binding(get: {
+                        ArithmeticField(title: "Shares", text: Binding(get: {
                             (payers ? payerWeights : payeeWeights)[user.userID] ?? ""
                         }, set: { value in
                             if payers { payerWeights[user.userID] = value }
                             else { payeeWeights[user.userID] = value }
                         }))
-                            .keyboardType(.numberPad)
                             .textFieldStyle(.roundedBorder)
-                            .multilineTextAlignment(.trailing)
                             .frame(width: 110)
                             .accessibilityLabel("\(user.displayName) shares")
                     }
@@ -201,6 +197,17 @@ struct AddBillView: View {
             if !embedded { dismiss() }
         } catch { self.error = error.localizedDescription }
         isSaving = false
+    }
+}
+
+private struct ArithmeticField: View {
+    let title: LocalizedStringKey
+    @Binding var text: String
+
+    var body: some View {
+        TextField(title, text: $text)
+            .keyboardType(.numbersAndPunctuation)
+            .multilineTextAlignment(.trailing)
     }
 }
 

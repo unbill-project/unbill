@@ -17,12 +17,14 @@ ledger records, users, devices, invitations,
 input structs (`NewBill`, `NewUser`, `NewUserName`, `NewDevice`, `NewLedger`),
 `LedgerMeta` for lightweight ledger summaries without Automerge bytes,
 and error enums.
-`NewBill` accepts a zero-cent amount so an amendment can retain history while
-removing the superseded bill's financial effect. Negative amounts are invalid.
+`NewBill` stores signed cents, including zero for amendments that cancel a
+previous charge and negative totals for refunds.
 `validation` runs Garde rules for bill amount and description, share weights,
-ledger and user names, and device names. Bill amount is bounded by the verified
-model's 2,000,000,000-cent limit. The shared decimal parser applies that rule
-after syntax and overflow checks, and returns stable user-facing errors.
+ledger and user names, and device names. The shared expression parser evaluates
+addition and subtraction with an optional leading sign using checked integers.
+Each amount term converts exactly to cents with at most two fractional digits.
+The final magnitude may be at most 2,000,000,000 cents. Share terms are whole
+numbers and their final weight must be positive and fit in `u32`.
 
 `Currency::all` enumerates the complete currency catalog accepted by `Currency::from_code`,
 using the same underlying ISO currency definitions.

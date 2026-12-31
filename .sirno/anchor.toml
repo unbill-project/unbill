@@ -68,7 +68,7 @@ fingerprint = "sha256:d389ffd982f9d4c968fa3395c3a4c57fc06aa9c17cdf7083f497125e3d
 "core.refines" = ["bill-amendment"]
 
 [entries.console-service]
-fingerprint = "sha256:3b9ac91262e5096489e7b5309b4b7917f898161b32f816a4ca6528a842e8f088"
+fingerprint = "sha256:a6bb58e3cec89534af4afd0ae600de0b3ba13167b5f32f3c3ce31d977882a958"
 "core.belongs" = ["unbill-console"]
 "core.refines" = ["unbill-console"]
 
@@ -104,7 +104,7 @@ fingerprint = "sha256:93fff10e0769f781a7d64fba37debd01b67b927d8489633ed1f68eda1a
 "core.belongs" = ["core.category"]
 
 [entries.data-model]
-fingerprint = "sha256:7b8dd37c7d9bc889d04f201bde4eea8a971bfb96e4e3da2278c6de7f0598dd23"
+fingerprint = "sha256:9f0c40abef52ed1e4dfb0deaa2eae9ba3d3bc05f1d8e9054d97dc1fe98b2baa2"
 "core.belongs" = ["unbill"]
 "core.refines" = ["design-principles"]
 
@@ -205,7 +205,7 @@ fingerprint = "sha256:53364d77163094893c6005b9422a115c6256a5e0fc23e99b34360ba19b
 "core.refines" = ["settlement"]
 
 [entries.invariant-well-formedness]
-fingerprint = "sha256:ae774b4839707c6908281f840d4e70b68dc910ba1ff7c4d0b43d4c09a79cfaa8"
+fingerprint = "sha256:16b63b3422ecb22f2f843efccb5a921ff08460c1da7257b37da82ac9f1a2419a"
 "core.belongs" = ["formal-invariants"]
 "core.refines" = ["data-model"]
 
@@ -253,7 +253,7 @@ fingerprint = "sha256:c787e3e9ed7ca2a1f87d1b4c04a0b092c1b4e4ab7326157cba253cc45c
 ]
 
 [entries.rust-bindings]
-fingerprint = "sha256:12531466b6d5a72e9b0afbaf804deab9f97fac3408ee4fe01c4810daee2d368c"
+fingerprint = "sha256:3f77f54ed98e81658ead4c73664558c08b374628f531f994e21d59b69f68cf55"
 "core.belongs" = ["workspace-layout"]
 
 [entries.security-model]
@@ -270,7 +270,7 @@ fingerprint = "sha256:f432294a93c63b4d19717f693347ab33a3fe5f41cb3ec898081207b3f9
 "core.refines" = ["unbill-server"]
 
 [entries.settlement]
-fingerprint = "sha256:41daff75842967eb0b95e51a3bdf7fae34dbed893c5199cd03f76565eb96c5bb"
+fingerprint = "sha256:3856cf33af595b7650ebd1df5f7846ed340d05cddc53ddafe44b84ed6f947410"
 "core.belongs" = [
     "unbill",
     "unbill-console",
@@ -311,7 +311,7 @@ fingerprint = "sha256:8fdb78733650ba0f02e089b5e5798dc9e7162f6a517b5c52032352a0eb
 "core.refines" = ["design-principles"]
 
 [entries.ui-components]
-fingerprint = "sha256:a6e83730b7aaa43c3d357b5f77a4f30de9624bea928515b475c20b636b5bcfe2"
+fingerprint = "sha256:f34a3b7b58878dad33b1218ad2d38a84354296d693d8a04436d392c0deb85883"
 "core.belongs" = [
     "frontend-ui",
     "workspace-layout",
@@ -319,7 +319,7 @@ fingerprint = "sha256:a6e83730b7aaa43c3d357b5f77a4f30de9624bea928515b475c20b636b
 "core.refines" = ["ui-shared-model"]
 
 [entries.ui-shared-model]
-fingerprint = "sha256:b90eefa1472d65fae7d7893d34d058b38ba3a2463d808aba252861b1778228b6"
+fingerprint = "sha256:da7c3da3d6e18dd8e32e3a9ba2bba6ec44ac42032668105ed85dbfada6829e7f"
 "core.belongs" = [
     "frontend-ui",
     "applications",
@@ -330,7 +330,7 @@ fingerprint = "sha256:b90eefa1472d65fae7d7893d34d058b38ba3a2463d808aba252861b177
 fingerprint = "sha256:4e55d4de86988da589d6b17d66d2e4c85e16b56d58a84ef34b76588b24a37c34"
 
 [entries.unbill-apple]
-fingerprint = "sha256:af35c205dca06e26bf6d96c407dc430f8de7039508e1c8afc1ebe7ee09ae3c03"
+fingerprint = "sha256:5d81b7d32a62ea2893c9c0edcf2208a4e1811d260db68eaf9373d4904aba5433"
 "core.belongs" = [
     "frontend-ui",
     "applications",
@@ -338,7 +338,7 @@ fingerprint = "sha256:af35c205dca06e26bf6d96c407dc430f8de7039508e1c8afc1ebe7ee09
 "core.refines" = ["ui-shared-model"]
 
 [entries.unbill-cli]
-fingerprint = "sha256:07aa0ef87592da66fbdd6e7dfa2c4e1b01ab0a19ff87d01035f5654dbfdfc5fb"
+fingerprint = "sha256:6483927836319e3797ce59127a5915751a199d7467e4c8be1eea46ab3d2523b9"
 "core.belongs" = ["applications"]
 "core.refines" = ["device-console-split"]
 
@@ -366,7 +366,7 @@ fingerprint = "sha256:23bf8421cd46fba5ee8f1b0c4995c7ee4a1579afea376b532d551c00de
 "core.refines" = ["sync-behavior"]
 
 [entries.unbill-ffi]
-fingerprint = "sha256:2f8aed2e9fb33154a82c662d0897482655f9d52b283fdae566820ee7a5c1a3e5"
+fingerprint = "sha256:41e45a15f2b686d5b97a750c0fbfe421d65df9a801b1692e98e5d976c798926a"
 "core.belongs" = [
     "workspace-layout",
     "rust-bindings",
@@ -377,7 +377,7 @@ fingerprint = "sha256:21f99201ac2c1172357b0564069ba200d88c62b2de8a0e52b79c619a0e
 "core.belongs" = ["workspace-layout"]
 
 [entries.unbill-model]
-fingerprint = "sha256:3673167bdfca9d367c0bf480feb7cf103ae632ecd6a8a82ceb0e9ef04a933613"
+fingerprint = "sha256:5a645f26245d4a3ba275ea6ced502cc074a1fa8dc32052638e30cefe2006588a"
 "core.belongs" = ["workspace-layout"]
 "core.refines" = ["data-model"]
 
@@ -403,7 +403,7 @@ fingerprint = "sha256:c18065c725201204ea55bca99ea29fe9b1c1f2bc678a733081d8d66337
 "core.refines" = ["unbill-ui-native"]
 
 [entries.unbill-tui]
-fingerprint = "sha256:f9fc84433935caa7070803dd035a6a3d33dea09abada1637ee1bc7bbb06633be"
+fingerprint = "sha256:7b610092f98f7d20b0be3e0122cc85bd37b8e11a7c5d7f52dbcf1ca4031c1af9"
 "core.belongs" = [
     "frontend-ui",
     "applications",
