@@ -112,9 +112,8 @@ class ReleaseTests(unittest.TestCase):
         return {
             "MACOS_CERTIFICATE_P12_BASE64": "Zml4dHVyZQ==",
             "MACOS_CERTIFICATE_PASSWORD": "fixture",
-            "APPLE_API_KEY_P8_BASE64": "Zml4dHVyZQ==",
-            "APPLE_API_KEY_ID": "TESTKEY",
-            "APPLE_API_ISSUER_ID": "TESTISSUER",
+            "MACOS_NOTARY_KEYCHAIN_BASE64": "Zml4dHVyZQ==",
+            "MACOS_NOTARY_KEYCHAIN_PASSWORD": "fixture-password",
         }
 
     def test_failed_import_deletes_temporary_keychain(self):
@@ -129,13 +128,29 @@ class ReleaseTests(unittest.TestCase):
                         self.fail("failed import was accepted")
                 self.assertEqual(run.call_args.args[1], "delete-keychain")
 
+    def test_failed_unlock_cleans_up_without_importing_certificate(self):
+        def simulate(*args):
+            if args[1] == "unlock-keychain":
+                raise RuntimeError("unlock failed")
+
+        with patch.dict(os.environ, self.settings(), clear=True):
+            with patch.object(sign_macos, "run", side_effect=simulate) as run:
+                with self.assertRaisesRegex(RuntimeError, "unlock failed"):
+                    with sign_macos.credentials(self.root):
+                        self.fail("locked keychain was accepted")
+                self.assertEqual([c.args[1] for c in run.call_args_list],
+                                 ["unlock-keychain", "delete-keychain"])
+
     def test_signing_step_receives_only_the_expected_identity(self):
         identity = f'  1) {"A" * 40} "Developer ID Application: Example ({sign_macos.TEAM})"'
         with patch.dict(os.environ, self.settings(), clear=True):
             with patch.object(sign_macos, "run", return_value=identity) as run:
                 with sign_macos.credentials(self.root) as (signing, auth):
                     self.assertEqual(signing[-1], "A" * 40)
-                    self.assertEqual(auth[1].read_bytes(), b"fixture")
+                    self.assertEqual(auth, ["--keychain-profile", "unbill-notary",
+                                            "--keychain", signing[1]])
+                    self.assertEqual(signing[1].read_bytes(), b"fixture")
+                    self.assertFalse(list(self.root.glob("*.p8")))
                     self.assertFalse((self.root / "certificate.p12").exists())
                     self.assertTrue(set(self.settings()).isdisjoint(os.environ))
                 self.assertEqual(run.call_args.args[1], "delete-keychain")

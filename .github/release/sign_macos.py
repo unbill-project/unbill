@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import plistlib
 import re
-import secrets
 import shutil
 import subprocess
 import tarfile
@@ -38,20 +37,17 @@ def required(name):
 @contextmanager
 def credentials(work):
     p12 = work / "certificate.p12"
-    api_key = work / "AuthKey.p8"
     keychain = work / "signing.keychain-db"
-    password = secrets.token_hex(32)
     certificate = required("MACOS_CERTIFICATE_P12_BASE64")
     passphrase = required("MACOS_CERTIFICATE_PASSWORD")
-    api_key_data = required("APPLE_API_KEY_P8_BASE64")
-    key_id = required("APPLE_API_KEY_ID")
-    issuer = required("APPLE_API_ISSUER_ID")
-    p12.write_bytes(base64.b64decode(certificate, validate=True))
-    api_key.write_bytes(base64.b64decode(api_key_data, validate=True))
-    run("security", "create-keychain", "-p", password, keychain)
+    profile = required("MACOS_NOTARY_KEYCHAIN_BASE64")
+    password = required("MACOS_NOTARY_KEYCHAIN_PASSWORD")
+    # Only the encrypted keychain travels to CI. The P8 stays on the setup Mac.
+    keychain.write_bytes(base64.b64decode(profile, validate=True))
     try:
-        run("security", "set-keychain-settings", "-lut", "7200", keychain)
         run("security", "unlock-keychain", "-p", password, keychain)
+        run("security", "set-keychain-settings", "-lut", "7200", keychain)
+        p12.write_bytes(base64.b64decode(certificate, validate=True))
         run("security", "import", p12, "-k", keychain, "-P", passphrase, "-T", "/usr/bin/codesign")
         p12.unlink()
         run("security", "set-key-partition-list", "-S", "apple-tool:,apple:,codesign:",
@@ -61,7 +57,7 @@ def credentials(work):
         if len(ids) != 1:
             raise ValueError(f"Expected one valid Developer ID Application identity for {TEAM}")
         yield ["--keychain", keychain, "--sign", ids[0]], [
-            "--key", api_key, "--key-id", key_id, "--issuer", issuer,
+            "--keychain-profile", "unbill-notary", "--keychain", keychain,
         ]
     finally:
         run("security", "delete-keychain", keychain)

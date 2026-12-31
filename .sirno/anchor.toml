@@ -52,7 +52,7 @@ fingerprint = "sha256:fd3302642d25a1dbc341cd4954cce29d25ad7b8674cb91320ff080ed94
 "core.belongs" = ["unbill"]
 
 [entries.ci-cd-pipeline]
-fingerprint = "sha256:21e17bf48f92a4df44c39188e25ea5435a3b048705f50b72b405820d07230fc6"
+fingerprint = "sha256:6ac808b102912e8c2aafb10e2c85bdac42a8606b52b4997b702d542143ec7f38"
 "core.belongs" = ["distribution-and-release"]
 
 [entries.compiled-markdown-artifacts]

@@ -186,9 +186,12 @@ The new `nightly-YYYYMMDD-HHMMSS` tag points to the commit that was built.
 `version.yml` accepts stable `vX.Y.Z` tag pushes matching the workspace version
 and a commit on `main`. A dedicated GitHub-hosted macOS job signs the staged
 app, CLI, TUI, daemon and DMG in the `macos-signing` environment. Only the
-signing step receives Apple credentials. An ephemeral keychain holds one
-Developer ID Application identity. Apple must accept the submissions and
-Gatekeeper must accept both the stapled app and the stapled image.
+signing step receives Apple credentials. The administrator provisions an
+encrypted keychain containing only the notarization profile. On the runner,
+the job unlocks a temporary copy, imports one Developer ID Application identity
+and removes the keychain on exit. The raw App Store Connect key stays on the
+administrator’s Mac. Apple must accept the submissions and Gatekeeper must
+accept both the stapled app and the stapled image.
 The job returns a manifest of all seven macOS files and their hashes.
 The GitHub release job checks this manifest before publishing. Stable AUR
 and Homebrew publication follow the GitHub release. The CI lint job runs
