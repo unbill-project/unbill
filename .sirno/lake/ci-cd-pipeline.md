@@ -72,6 +72,8 @@ Clippy explicitly enables `arithmetic_side_effects`, `indexing_slicing`,
 The warnings-as-errors policy makes findings from these lints fail CI.
 Clippy and test jobs fetch locked dependency sources before compilation so
 the offline unbill-license generator can inspect packages for all platforms.
+The isolated build-info consumer test starts with a copy of the workspace
+lockfile so it can build offline with the same cached dependency versions.
 Binary and Tauri build jobs also fetch locked sources before compilation. Apple
 and Docker frontend build entry points perform the same preparation. Nix source
 filtering retains the root license files required by the embedded project entry.
