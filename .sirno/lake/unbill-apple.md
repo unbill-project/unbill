@@ -60,9 +60,12 @@ Only nightly and version-tag releases enable its opt-in job in the shared build 
 Direct manual runs of the shared build workflow do not build the DMG.
 The Rust build's `--catalyst-only` option builds only the Mac slice for this workflow;
 the default build still includes iOS device and simulator slices.
-The workflow uploads `unbill-macos-aarch64.dmg` in a `binaries-*` artifact for the existing release collector.
-It packages `Unbill.app` to preserve the Homebrew cask contract and takes its version from the Rust workspace.
-The app is ad-hoc signed; Developer ID signing and notarization are not configured.
+Nightly builds package an ad-hoc signed DMG. For a stable release the build
+hands off `Unbill.app` as a ZIP. The signing job checks the bundle ID and
+workspace version, signs with the hardened runtime and secure timestamps,
+and notarizes the app and tools. It staples the app ticket before building,
+signing, notarizing and stapling `unbill-macos-aarch64.dmg`. Both tickets
+and Developer ID signatures are verified before publishing.
 
 The screens follow the shared UI model adapted to Apple idioms.
 A `NavigationSplitView` shell shows a ledger list and, on selection, ledger detail with people, conflicts, bills, and settlement.

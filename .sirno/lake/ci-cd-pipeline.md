@@ -94,10 +94,12 @@ The same build workflow builds Tauri desktop bundles for Linux and Windows.
 For macOS it calls `build-apple-dmg.yml`, which builds the Swift Catalyst app for Apple Silicon.
 The call is gated by `build_apple_dmg`, defaulting to false and enabled by nightly and version releases.
 The DMG workflow has only a reusable-workflow trigger; ordinary CI and direct manual build runs skip it.
-That workflow preserves the `unbill-macos-aarch64.dmg` release asset and `Unbill.app` cask names,
-and uploads a `binaries-apple-macos-aarch64` artifact consumed by the release workflow.
-The macOS bundle is ad-hoc signed, without Developer ID signing or notarization.
-It checks out Git LFS,
+Nightly builds publish an ad-hoc signed `unbill-macos-aarch64.dmg` directly.
+Version builds stage the unsigned Catalyst app as a ZIP and the three raw
+Apple Silicon tools in separate `unsigned-macos-*` artifacts. The release
+collector only sees the signed copies under the usual public filenames.
+
+The Tauri build checks out Git LFS,
 installs Rust with the WASM target,
 installs Linux GTK and WebKit dependencies on Linux,
 installs Trunk,
@@ -167,20 +169,12 @@ Nightly packages provide and conflict with their stable counterparts.
 Binary packages install raw release binaries into `/usr/bin`.
 Desktop packages consume the Tauri-produced Debian bundle and declare GTK and WebKit runtime dependencies.
 
-`release-homebrew.yml` publishes Homebrew formulae and an optional macOS Cask.
-Formula jobs run sequentially (`max-parallel: 1`) to avoid push races on the tap.
-Each formula job downloads the platform `.tar.gz` assets from the GitHub release,
-computes SHA256 checksums,
-generates a Ruby formula with per-platform `url`/`sha256` blocks,
-and pushes it to `unbill-project/homebrew-tap` under `Formula/`.
-
-When `cask: true` is passed,
-a separate job (running after all formulas) downloads the macOS `.dmg`,
-generates a Homebrew Cask under `Casks/unbill.rb`,
-and pushes it to the tap.
-
-The tap repository holds `Formula/` for CLI/TUI formulas
-and `Casks/` for the desktop app.
+`release-homebrew.yml` updates the existing `unbill-project/homebrew-tap`
+formulae and cask together. The latest stable GitHub release must match
+the requested tag. Its macOS asset digests must match the signing job,
+and the Linux archives must have SHA-256 digests. The cask records the
+app version and build number. A single push preserves tap service definitions,
+dependency declarations, tests and stable release checks. Nightlies skip this job.
 
 `nightly.yml` runs at midnight UTC and by manual dispatch.
 Before building, it compares the triggering commit's Git tree with the tree
@@ -189,11 +183,16 @@ and release. If no nightly tag exists or the trees differ, it calls the reusable
 build workflow, then publishes a prerelease targeting nightly AUR packages.
 The new `nightly-YYYYMMDD-HHMMSS` tag points to the commit that was built.
 
-`version.yml` runs when a `v*` git tag is pushed.
-It calls the reusable build workflow with the tag,
-then publishes a stable release targeting stable AUR packages,
-Homebrew formulae,
-and the macOS Cask.
+`version.yml` accepts stable `vX.Y.Z` tag pushes matching the workspace version
+and a commit on `main`. A dedicated GitHub-hosted macOS job signs the staged
+app, CLI, TUI, daemon and DMG in the `macos-signing` environment. Only the
+signing step receives Apple credentials. An ephemeral keychain holds one
+Developer ID Application identity. Apple must accept the submissions and
+Gatekeeper must accept both the stapled app and the stapled image.
+The job returns a manifest of all seven macOS files and their hashes.
+The GitHub release job checks this manifest before publishing. Stable AUR
+and Homebrew publication follow the GitHub release. The CI lint job runs
+release tests without signing credentials.
 
 Versions are managed by `cargo release`.
 `release.toml` disables local crates.io publishing by `cargo release`,

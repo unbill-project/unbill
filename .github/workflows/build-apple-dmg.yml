@@ -2,6 +2,10 @@ name: Build Apple DMG
 
 on:
   workflow_call:
+    inputs:
+      stage_macos_signing:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -71,7 +75,15 @@ jobs:
             MARKETING_VERSION="$APP_VERSION" \
             build
 
-      - name: Package DMG
+      - name: Stage Catalyst app for Developer ID signing
+        if: inputs.stage_macos_signing
+        working-directory: apps/unbill-apple
+        run: |
+          ditto build/dmg/Build/Products/Release-maccatalyst/unbill.app "$RUNNER_TEMP/Unbill.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Unbill.app" build/Unbill.app.zip
+
+      - name: Package ad-hoc nightly DMG
+        if: ${{ !inputs.stage_macos_signing }}
         working-directory: apps/unbill-apple
         run: |
           DMG_STAGE="$(mktemp -d)"
@@ -88,11 +100,11 @@ jobs:
             build/unbill-macos-aarch64.dmg
           hdiutil verify build/unbill-macos-aarch64.dmg
 
-      - name: Upload DMG
+      - name: Upload macOS build
         uses: actions/upload-artifact@v4
         with:
-          name: binaries-apple-macos-aarch64
-          path: apps/unbill-apple/build/unbill-macos-aarch64.dmg
+          name: ${{ inputs.stage_macos_signing && 'unsigned-macos-app' || 'binaries-apple-macos-aarch64' }}
+          path: apps/unbill-apple/build/${{ inputs.stage_macos_signing && 'Unbill.app.zip' || 'unbill-macos-aarch64.dmg' }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
