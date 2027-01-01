@@ -26,6 +26,12 @@ crates/unbill-tauri/gen/
 .DS_Store
 Thumbs.db
 
+# Local Apple signing material and release checks
+*.p12
+*.p8
+*.keychain-db
+/.github/release/__pycache__/
+
 # Local unbill data (never commit device keys or databases)
 *.db
 *.db-shm

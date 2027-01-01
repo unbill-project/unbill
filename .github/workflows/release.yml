@@ -7,6 +7,10 @@ on:
         description: 'Git tag (e.g. nightly-20260422-000000, v1.2.3)'
         required: true
         type: string
+      macos_manifest:
+        description: SHA-256 manifest required for stable releases
+        type: string
+        default: ''
       prerelease:
         description: 'Mark as pre-release'
         required: false
@@ -46,10 +50,21 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: ${{ !inputs.prerelease }}
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: binaries-*
           merge-multiple: true
+          path: dist
+
+      - name: Reject missing or changed macOS files before publishing
+        if: ${{ !inputs.prerelease }}
+        env:
+          MACOS_MANIFEST: ${{ inputs.macos_manifest }}
+        run: python3 -B .github/release/release.py verify
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -60,8 +75,8 @@ jobs:
           make_latest: ${{ !inputs.prerelease }}
           body: ${{ inputs.body }}
           files: |
-            unbill-*
-            latest.json
+            dist/unbill-*
+            dist/latest.json
 
   aur:
     name: Publish AUR release
@@ -71,16 +86,19 @@ jobs:
     with:
       tag: ${{ inputs.tag }}
       packages: ${{ inputs.aur_packages }}
-    secrets: inherit
-# sirno:witness:ci-cd-pipeline:end
+    secrets:
+      AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
 
   homebrew:
     name: Publish Homebrew release
     needs: github
-    if: inputs.homebrew_packages != '[]' && inputs.homebrew_packages != ''
+    if: ${{ !inputs.prerelease && inputs.homebrew_packages != '[]' && inputs.homebrew_packages != '' }}
     uses: ./.github/workflows/release-homebrew.yml
     with:
       tag: ${{ inputs.tag }}
       packages: ${{ inputs.homebrew_packages }}
       cask: ${{ inputs.homebrew_cask }}
-    secrets: inherit
+      macos_manifest: ${{ inputs.macos_manifest }}
+    secrets:
+      HOMEBREW_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
+# sirno:witness:ci-cd-pipeline:end

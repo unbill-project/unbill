@@ -143,9 +143,12 @@ CLI, TUI, daemon, server, Tauri boundary,
 and Leptos native and remote frontends exist in the workspace.
 
 The Homebrew daemon formula supports a per-user `brew services start unbill-daemon`
-service, using the same default data directory as desktop clients. It does not
-start automatically on installation. Stable version releases update this formula
-alongside CLI and TUI; nightly releases do not update the Homebrew tap.
+service that uses the same default data directory as desktop clients.
+
+Stable releases ship Apple Silicon binaries signed with Developer ID and notarized
+by Apple. The raw tools and Homebrew archives contain the same signed executables.
+The tap updates all three formulae and the application cask together after the
+release files have been verified. Nightly releases do not update the tap.
 
 Homebrew CLI, TUI, and Apple App packages depend on the daemon formula.
 Installation does not start the service. Caveats explain that an existing

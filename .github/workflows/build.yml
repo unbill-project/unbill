@@ -2,7 +2,19 @@ name: Build
 
 on:
   workflow_call:
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+      CACHIX_AUTH_TOKEN:
+        required: false
     inputs:
+      stage_macos_signing:
+        description: 'Stage the app and tools for the stable signing job'
+        required: false
+        type: boolean
+        default: false
       build_apple_dmg:
         description: 'Build the macOS DMG for nightly and version releases'
         required: false
@@ -75,6 +87,10 @@ jobs:
           cp target/${{ matrix.target }}/release/unbill-cli unbill-cli-${{ matrix.suffix }}
           cp target/${{ matrix.target }}/release/unbill-tui unbill-tui-${{ matrix.suffix }}
           cp target/${{ matrix.target }}/release/unbill-daemon unbill-daemon-${{ matrix.suffix }}
+
+      - name: Archive Linux and non-release macOS binaries
+        if: runner.os == 'Linux' || (runner.os == 'macOS' && !inputs.stage_macos_signing)
+        run: |
           tar -czf unbill-cli-${{ matrix.suffix }}.tar.gz -C target/${{ matrix.target }}/release unbill-cli
           tar -czf unbill-tui-${{ matrix.suffix }}.tar.gz -C target/${{ matrix.target }}/release unbill-tui
           tar -czf unbill-daemon-${{ matrix.suffix }}.tar.gz -C target/${{ matrix.target }}/release unbill-daemon
@@ -88,7 +104,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: binaries-${{ matrix.suffix }}
+          name: ${{ matrix.suffix == 'macos-aarch64' && inputs.stage_macos_signing && 'unsigned-macos-tools' || format('binaries-{0}', matrix.suffix) }}
+          if-no-files-found: error
           path: |
             unbill-cli-${{ matrix.suffix }}*
             unbill-tui-${{ matrix.suffix }}*
@@ -99,6 +116,8 @@ jobs:
     name: Build macOS app
     if: inputs.build_apple_dmg
     uses: ./.github/workflows/build-apple-dmg.yml
+    with:
+      stage_macos_signing: ${{ inputs.stage_macos_signing }}
 
   build-apple-ios:
     name: Build unsigned iOS app
