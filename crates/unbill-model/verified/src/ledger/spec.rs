@@ -106,6 +106,7 @@ pub open spec fn bill_ids_unique(bills: Seq<BillSpec>) -> bool {
         ==> #[trigger] bills[i].id != #[trigger] bills[j].id
 }
 
+// sirno:witness:invariant-well-formedness:begin
 /// A bill is well-formed within its ledger.
 pub open spec fn bill_well_formed(
     bill: BillSpec,
@@ -113,7 +114,7 @@ pub open spec fn bill_well_formed(
     devices: Seq<DeviceSpec>,
     bills: Seq<BillSpec>,
 ) -> bool {
-    &&& bill.amount_cents >= 0
+    &&& -(i32::MAX as int) <= bill.amount_cents <= i32::MAX as int
     &&& bill.payers.len() > 0
     &&& bill.payees.len() > 0
     &&& total_weight(bill.payers) > 0
@@ -127,6 +128,7 @@ pub open spec fn bill_well_formed(
     &&& forall|j: int| 0 <= j < bill.prev.len() ==>
         #[trigger] bill.prev[j] != bill.id
 }
+// sirno:witness:invariant-well-formedness:end
 
 // ---------------------------------------------------------------------------
 // Split shares precondition
@@ -145,10 +147,16 @@ pub open spec fn split_shares_requires(
     &&& total_weight(shares) <= i64::MAX as int
 }
 
-/// Both payer and payee sides of a bill satisfy split_shares_requires.
+/// Rounding is performed on the magnitude so opposite totals cancel exactly.
+pub open spec fn split_magnitude(cents: i64) -> i64 {
+    if cents < 0 { (-cents) as i64 } else { cents }
+}
+
+/// Both sides use the same bounded magnitude.
 pub open spec fn bill_splittable(bill: BillSpec) -> bool {
-    &&& split_shares_requires(bill.payers, bill.amount_cents)
-    &&& split_shares_requires(bill.payees, bill.amount_cents)
+    &&& -(i32::MAX as int) <= bill.amount_cents <= i32::MAX as int
+    &&& split_shares_requires(bill.payers, split_magnitude(bill.amount_cents))
+    &&& split_shares_requires(bill.payees, split_magnitude(bill.amount_cents))
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +249,6 @@ pub open spec fn add_device(
 pub open spec fn add_bill(
     pre: LedgerStateSpec, post: LedgerStateSpec, bill: BillSpec,
 ) -> bool {
-    &&& bill.amount_cents >= 0
     &&& bill.payers.len() > 0
     &&& bill.payees.len() > 0
     &&& total_weight(bill.payers) > 0

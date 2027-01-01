@@ -1,6 +1,5 @@
 use iso_currency::IntoEnumIterator;
 use leptos::prelude::*;
-use unbill_model::validation;
 
 #[component]
 pub fn TextInput(
@@ -20,34 +19,30 @@ pub fn TextInput(
     }
 }
 
+// sirno:witness:ui-components:begin
+/// Keep the expression as text, including incomplete input such as `12-`.
+/// Preview and save use the model parser for the field’s unit.
 #[component]
-pub fn AmountInput(
-    /// Value in cents.
-    #[prop(into)]
-    value_cents: Signal<i64>,
-    on_change: Callback<i64>,
-    #[prop(default = false)] disabled: bool,
+pub fn ArithmeticInput(
+    #[prop(into)] value: Signal<String>,
+    on_change: Callback<String>,
+    #[prop(into)] label: String,
+    #[prop(default = "ui-input")] class: &'static str,
+    placeholder: &'static str,
 ) -> impl IntoView {
-    let display = move || {
-        let cents = value_cents.get();
-        format!("{:.2}", cents as f64 / 100.0)
-    };
-
     view! {
         <input
-            type="number"
-            step="0.01"
-            prop:value=display
-            disabled=disabled
-            on:input=move |ev| {
-                let raw = event_target_value(&ev);
-                if let Ok(cents) = validation::parse_bill_amount_text(&raw) {
-                    on_change.run(cents);
-                }
-            }
+            type="text"
+            class=class
+            aria-label=label
+            placeholder=placeholder
+            spellcheck="false"
+            prop:value=value
+            on:input=move |ev| on_change.run(event_target_value(&ev))
         />
     }
 }
+// sirno:witness:ui-components:end
 
 #[component]
 pub fn CurrencyCombobox(value: RwSignal<String>) -> impl IntoView {

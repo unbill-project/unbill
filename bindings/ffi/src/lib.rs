@@ -28,6 +28,11 @@ pub fn validate_share_weight(shares: u32) -> Result<(), ConsoleError> {
 }
 
 #[uniffi::export]
+pub fn parse_share_weight_text(input: String) -> Result<u32, ConsoleError> {
+    unbill::parse_share_weight_text(input).map_err(Into::into)
+}
+
+#[uniffi::export]
 pub fn validate_ledger_name(name: String) -> Result<(), ConsoleError> {
     unbill::validate_ledger_name(name).map_err(Into::into)
 }
@@ -971,6 +976,13 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn bill_fields_evaluate_expressions_with_distinct_bounds() {
+        assert_eq!(parse_bill_amount_text("1-1.01".into()).unwrap(), -1);
+        assert_eq!(parse_share_weight_text("1+2".into()).unwrap(), 3);
+        assert!(parse_share_weight_text("1-2".into()).is_err());
+    }
 
     fn login_test_account(console: &Console) -> String {
         console

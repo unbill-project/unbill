@@ -174,6 +174,10 @@ pub fn validate_share_weight(shares: u32) -> Result<(), ConsoleError> {
     unbill_console::model::validation::share_weight(shares).map_err(err)
 }
 
+pub fn parse_share_weight_text(input: String) -> Result<u32, ConsoleError> {
+    unbill_console::model::validation::parse_share_weight_text(&input).map_err(err)
+}
+
 pub fn validate_ledger_name(name: String) -> Result<(), ConsoleError> {
     unbill_console::model::validation::ledger_name(&name).map_err(err)
 }

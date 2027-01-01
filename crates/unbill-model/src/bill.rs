@@ -35,6 +35,13 @@ pub struct Share {
     pub shares: u32,
 }
 
+/// Decimal text suitable for re-editing a signed amount, including a refund below one unit.
+pub fn format_cents(cents: i64) -> String {
+    let sign = if cents < 0 { "-" } else { "" };
+    let magnitude = cents.unsigned_abs();
+    format!("{sign}{}.{:02}", magnitude / 100, magnitude % 100)
+}
+
 /// Input type for adding a new bill via the service layer.
 #[derive(Clone, Debug, garde::Validate)]
 pub struct NewBill {

@@ -66,11 +66,12 @@ share preview,
 share mode handling,
 raw draft input,
 and save-time validation feedback.
-New and amended bills accept a zero-cent total so an incorrect bill can be
-financially canceled without deleting its history; negative totals are invalid.
+New and amended bills accept signed amounts. A zero total can cancel the
+financial effect of an incorrect bill while preserving its history. A negative
+total reverses the flow of money without changing participant roles.
 All frontends use the model's Garde-backed field validators for numerical and
-length limits. The shared amount parser gives the same format and range errors
-in Web, terminal, and Apple editors; Apple calls it through UniFFI.
+length limits. Amounts support addition and subtraction with decimal terms.
+Web, terminal, and Apple editors share the parser and its error messages.
 New bills seed from active ledger users with equal shares; archived users remain available for explicit selection.
 Amend mode seeds from the selected bill and preserves its effective participant set.
 Payers and payees use positive integer share weights with live per-participant amount preview.

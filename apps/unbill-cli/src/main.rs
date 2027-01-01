@@ -173,8 +173,8 @@ pub enum BillCmd {
         /// User ID of who paid.
         #[arg(long)]
         payer: String,
-        /// Amount in the ledger's currency (e.g. 12.50).
-        #[arg(long)]
+        /// Signed amount or addition/subtraction expression (e.g. "12.50 - 2").
+        #[arg(long, allow_hyphen_values = true)]
         amount: String,
         #[arg(long)]
         description: String,
@@ -201,7 +201,8 @@ pub enum BillCmd {
         prev: Vec<String>,
         #[arg(long)]
         payer: String,
-        #[arg(long)]
+        /// Signed amount or addition/subtraction expression (e.g. "12.50 - 2").
+        #[arg(long, allow_hyphen_values = true)]
         amount: String,
         #[arg(long)]
         description: String,
@@ -476,8 +477,28 @@ async fn run() -> anyhow::Result<()> {
 }
 
 #[cfg(test)]
-mod build_info_tests {
+mod tests {
     use clap::{Parser, error::ErrorKind};
+
+    #[test]
+    fn add_and_amend_accept_an_amount_starting_with_a_minus() {
+        for action in ["add", "amend"] {
+            let result = super::Cli::try_parse_from([
+                "unbill",
+                "bill",
+                action,
+                "--ledger-id",
+                "id",
+                "--payer",
+                "user",
+                "--amount",
+                "-12.50+1",
+                "--description",
+                "Refund",
+            ]);
+            assert!(result.is_ok(), "{action}");
+        }
+    }
 
     #[test]
     fn version_is_available_without_a_daemon() {

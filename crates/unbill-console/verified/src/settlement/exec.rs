@@ -358,12 +358,13 @@ pub fn compute_balances(
     // split_shares and find_user_index.
     proof {
         assert forall|bi: int| 0 <= bi < ledger.bills.len()
-            implies split_shares_requires(
+            implies -(i32::MAX as int) <= ledger.bills@[bi].amount_cents <= i32::MAX as int
+            && split_shares_requires(
                 shares_to_specs((#[trigger] ledger.bills@[bi]).payers@),
-                ledger.bills@[bi].amount_cents,
+                split_magnitude(ledger.bills@[bi].amount_cents),
             ) && split_shares_requires(
                 shares_to_specs(ledger.bills@[bi].payees@),
-                ledger.bills@[bi].amount_cents,
+                split_magnitude(ledger.bills@[bi].amount_cents),
             )
         by {
             ledger_bill_at(*ledger, bi);
@@ -449,11 +450,11 @@ pub fn compute_balances(
             forall|bi: int| 0 <= bi < ledger.bills.len() ==> (
                 unbill_model_verified::ledger::spec::split_shares_requires(
                     unbill_model_verified::ledger::exec::shares_to_specs((#[trigger] ledger.bills@[bi]).payers@),
-                    ledger.bills@[bi].amount_cents,
+                    split_magnitude(ledger.bills@[bi].amount_cents),
                 )
                 && unbill_model_verified::ledger::spec::split_shares_requires(
                     unbill_model_verified::ledger::exec::shares_to_specs(ledger.bills@[bi].payees@),
-                    ledger.bills@[bi].amount_cents,
+                    split_magnitude(ledger.bills@[bi].amount_cents),
                 )
             ),
             forall|bi: int, s: int| #![trigger ledger.bills@[bi].payers@[s]]
@@ -466,7 +467,7 @@ pub fn compute_balances(
                     && (#[trigger] ledger.users@[k]).user_id == ledger.bills@[bi].payees@[s].user_id,
             ledger.bills.len() <= i32::MAX as usize,
             forall|bi: int| 0 <= bi < ledger.bills.len() ==>
-                (#[trigger] ledger.bills@[bi]).amount_cents >= 0
+                (#[trigger] ledger.bills@[bi]).amount_cents >= -(i32::MAX as int)
                 && ledger.bills@[bi].amount_cents <= i32::MAX as i64,
             // Growing balance bound.
             forall|k: int| 0 <= k < balances.len() ==>
@@ -485,17 +486,22 @@ pub fn compute_balances(
         #[allow(clippy::indexing_slicing, reason = "Bounds proved by the preceding Verus assertion")]
         let bill = &ledger.bills[bill_idx];
         // sirno:witness:formal-verification:end
-        let amount = bill.amount_cents;
+        // Refunds use the same rounding seed and participant order, reversing only
+        // which side receives credit. The stored bill keeps its original roles.
+        assert(-(i32::MAX as int) <= bill.amount_cents <= i32::MAX as int);
+        #[allow(clippy::arithmetic_side_effects, reason = "The preceding bound excludes i64::MIN")]
+        let (amount, payers, payees) = if bill.amount_cents < 0 {
+            (-bill.amount_cents, &bill.payees, &bill.payers)
+        } else {
+            (bill.amount_cents, &bill.payers, &bill.payees)
+        };
+        assert(amount == split_magnitude(bill.amount_cents));
         // Pre-compute the current balance bound for overflow proofs.
         // bnd = (b+1) * bal_M(). Overflow assertions use bnd instead of spec::bal_M() * (b+1).
         let ghost bnd: int = spec::bal_M() * (b as int + 1);
 
-        let payer_amounts = split_shares(
-            &bill.payers, amount, bill.id,
-        );
-        let payee_amounts = split_shares(
-            &bill.payees, amount, bill.id,
-        );
+        let payer_amounts = split_shares(payers, amount, bill.id);
+        let payee_amounts = split_shares(payees, amount, bill.id);
 
         // Ghost: snapshot balances before payer processing.
         let ghost snapshot = balances@;
@@ -505,7 +511,7 @@ pub fn compute_balances(
         while i < payer_amounts.len()
             invariant
                 i <= payer_amounts.len(),
-                payer_amounts.len() == bill.payers.len(),
+                payer_amounts.len() == payers.len(),
                 balances.len() == ledger.users.len(),
                 spec::seq_sum(balances@) == spec::seq_sum(snapshot)
                     + spec::seq_sum(payer_amounts@.subrange(0, i as int)),
@@ -513,16 +519,15 @@ pub fn compute_balances(
                 b as int + 1 <= i32::MAX as int,
                 bill_idx < ledger.bills.len(),
                 ledger.bills.len() <= i32::MAX as usize,
-                amount == bill.amount_cents,
                 amount >= 0,
                 amount <= i32::MAX as i64,
                 forall|s: int| 0 <= s < payer_amounts.len() ==>
                     (#[trigger] payer_amounts@[s]) >= 0 && payer_amounts@[s] <= amount,
                 spec::seq_sum(payer_amounts@) == amount as int,
-                forall|s: int| #![trigger bill.payers@[s]]
-                    0 <= s < bill.payers.len() ==>
+                forall|s: int| #![trigger payers@[s]]
+                    0 <= s < payers.len() ==>
                     exists|k: int| 0 <= k < ledger.users.len()
-                        && (#[trigger] ledger.users@[k]).user_id == bill.payers@[s].user_id,
+                        && (#[trigger] ledger.users@[k]).user_id == payers@[s].user_id,
                 // Snapshot is fixed; only adds since then.
                 snapshot.len() == balances@.len(),
                 forall|k: int| 0 <= k < balances.len() ==>
@@ -537,9 +542,9 @@ pub fn compute_balances(
             decreases payer_amounts.len() - i,
         {
             // sirno:witness:formal-verification:begin
-            assert(i < bill.payers.len());
+            assert(i < payers.len());
             #[allow(clippy::indexing_slicing, reason = "Bounds proved by the preceding Verus assertion")]
-            let user_idx = find_user_index(&ledger.users, bill.payers[i].user_id);
+            let user_idx = find_user_index(&ledger.users, payers[i].user_id);
             assert(user_idx < balances.len());
             #[allow(clippy::indexing_slicing, reason = "Bounds proved by the preceding Verus assertion")]
             let old_val = balances[user_idx];
@@ -613,7 +618,7 @@ pub fn compute_balances(
         while j < payee_amounts.len()
             invariant
                 j <= payee_amounts.len(),
-                payee_amounts.len() == bill.payees.len(),
+                payee_amounts.len() == payees.len(),
                 balances.len() == ledger.users.len(),
                 spec::seq_sum(balances@) == spec::seq_sum(snapshot)
                     + spec::seq_sum(payer_amounts@)
@@ -622,17 +627,16 @@ pub fn compute_balances(
                 b as int + 1 <= i32::MAX as int,
                 bill_idx < ledger.bills.len(),
                 ledger.bills.len() <= i32::MAX as usize,
-                amount == bill.amount_cents,
                 amount >= 0,
                 amount <= i32::MAX as i64,
                 spec::seq_sum(payer_amounts@) == amount as int,
                 forall|s: int| 0 <= s < payee_amounts.len() ==>
                     (#[trigger] payee_amounts@[s]) >= 0 && payee_amounts@[s] <= amount,
                 spec::seq_sum(payee_amounts@) == amount as int,
-                forall|s: int| #![trigger bill.payees@[s]]
-                    0 <= s < bill.payees.len() ==>
+                forall|s: int| #![trigger payees@[s]]
+                    0 <= s < payees.len() ==>
                     exists|k: int| 0 <= k < ledger.users.len()
-                        && (#[trigger] ledger.users@[k]).user_id == bill.payees@[s].user_id,
+                        && (#[trigger] ledger.users@[k]).user_id == payees@[s].user_id,
                 // Only subtracts since snapshot_payee.
                 snapshot_payee.len() == balances@.len(),
                 forall|k: int| 0 <= k < balances.len() ==>
@@ -653,9 +657,9 @@ pub fn compute_balances(
             decreases payee_amounts.len() - j,
         {
             // sirno:witness:formal-verification:begin
-            assert(j < bill.payees.len());
+            assert(j < payees.len());
             #[allow(clippy::indexing_slicing, reason = "Bounds proved by the preceding Verus assertion")]
-            let user_idx = find_user_index(&ledger.users, bill.payees[j].user_id);
+            let user_idx = find_user_index(&ledger.users, payees[j].user_id);
             assert(user_idx < balances.len());
             #[allow(clippy::indexing_slicing, reason = "Bounds proved by the preceding Verus assertion")]
             let old_val = balances[user_idx];

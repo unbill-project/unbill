@@ -38,8 +38,8 @@ proximity or grant ledger access.
 Invalid IDs,
 invalid amounts,
 and invalid node IDs fail before service calls.
-Amount parsing uses the shared model parser and Garde-backed bounds, returning
-the same format and range messages as the graphical and terminal editors.
+Bill add and amend accept signed decimal amounts and addition or subtraction
+expressions through the same model parser and Garde bounds as the graphical editors.
 Strict Clippy exceptions stay local to character-boundary truncation and bounded display numbering.
 Service errors surface as non-zero exits with human-readable stderr.
 Invitation QR encoding errors also propagate to stderr and a non-zero exit; the URL is printed first.

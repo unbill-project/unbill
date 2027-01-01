@@ -19,7 +19,7 @@ own token; RPC clients use a local session file.
 
 unbill-console remains the underlying orchestration library. bindings/ffi contains unbill-ffi, which adapts the unbill interface through UniFFI records, errors, callbacks, and thin forwarding methods. Business operations and projection assembly live only in the Rust binding. The Python package remains under bindings/python.
 The Rust package forwards the model's Garde-backed field validators and shared
-decimal parser to foreign-language adapters without duplicating limits.
+amount and share expression parsers to foreign-language adapters without duplicating limits.
 
 The Cargo package inherits the workspace version. Registry publication requires the supporting library crates and versioned dependencies; applications and the UniFFI bridge are not part of the Rust package.
 

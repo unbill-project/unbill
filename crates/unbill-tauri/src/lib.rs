@@ -1297,7 +1297,7 @@ mod tests {
         }
 
         for input in [
-            split_input(-1),
+            split_input(i64::MIN),
             split_input(i64::MAX),
             no_payers,
             zero_payee_weight,

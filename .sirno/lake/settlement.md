@@ -30,8 +30,10 @@ Payee amounts are subtracted.
 Positive balances mean the system owes that user.
 Negative balances mean that user owes the system.
 
-Share splitting floors each proportional amount,
+Share splitting floors each proportional amount of the absolute total,
 then distributes the remainder one cent at a time to consecutive participants.
+A negative bill negates each allocation after rounding. Settlement credits the
+payees and debits the payers for the same magnitudes, leaving the stored roles intact.
 The starting index is the bill's full `u128` ULID value modulo the share
 count. The verified settlement code computes this index separately for the
 payer and payee lists, then converts the bounded result to `usize` for
@@ -42,7 +44,7 @@ The console's bill split calculation validates both sides before invoking
 the verified algorithm and returns payer and payee allocations together.
 The console method and the pure settlement function share the name
 `calculate_bill_split`; the settlement function expects validated numerical inputs.
-The total must lie between zero and `i32::MAX` cents, each side must be nonempty
+The magnitude must be at most `i32::MAX` cents. Each side must be nonempty
 and have at most `i32::MAX` entries, and every weight must be positive.
 Those bounds keep the verified products and weight totals within `i64`.
 The Rust bridge passes the bill ID as `u128` to the verified splitter and

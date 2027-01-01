@@ -118,8 +118,9 @@ pub proof fn user_bridge(user: User)
 pub proof fn bill_splittable_bridge(bill: Bill)
     requires spec::bill_splittable(bill@),
     ensures
-        spec::split_shares_requires(shares_to_specs(bill.payers@), bill.amount_cents),
-        spec::split_shares_requires(shares_to_specs(bill.payees@), bill.amount_cents),
+        -(i32::MAX as int) <= bill.amount_cents <= i32::MAX as int,
+        spec::split_shares_requires(shares_to_specs(bill.payers@), spec::split_magnitude(bill.amount_cents)),
+        spec::split_shares_requires(shares_to_specs(bill.payees@), spec::split_magnitude(bill.amount_cents)),
 {
     bill_bridge(bill);
     // bill@.payers =~= shares_to_specs(bill.payers@), so total_weight is the same.
