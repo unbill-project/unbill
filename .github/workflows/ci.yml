@@ -40,6 +40,10 @@ jobs:
         with:
           components: rustfmt
       - uses: Swatinem/rust-cache@v2
+      - name: Test release packaging without credentials
+        run: |
+          bash -n .github/release/configure-macos.sh
+          python3 -B -m unittest discover -s .github/release -v
       - name: Install prek
         run: cargo install prek
       - name: prek run --all-files

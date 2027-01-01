@@ -16,177 +16,55 @@ on:
         required: false
         type: boolean
         default: false
+      macos_manifest:
+        description: SHA-256 manifest from the macOS signing job
+        required: true
+        type: string
     secrets:
       HOMEBREW_TOKEN:
         description: 'Personal access token with repo scope for the homebrew tap'
         required: true
 
+permissions:
+  contents: read
+
+# sirno:witness:ci-cd-pipeline:begin
 jobs:
-  formula:
-    name: Push ${{ matrix.package }} formula to Homebrew tap
+  publish:
+    name: Publish verified Homebrew packages
+    if: github.event_name == 'push' && github.ref_type == 'tag' && inputs.tag == github.ref_name
     runs-on: ubuntu-latest
-    strategy:
-      max-parallel: 1
-      matrix:
-        package: ${{ fromJSON(inputs.packages) }}
-
+    concurrency:
+      group: homebrew-release
+      cancel-in-progress: false
     steps:
-      - name: Download assets and compute checksums
-        id: asset
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check out tap
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: unbill-project/homebrew-tap
+          path: tap
+          token: ${{ secrets.HOMEBREW_TOKEN }}
+      - name: Match signed assets to the latest stable GitHub release
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          MACOS_MANIFEST: ${{ inputs.macos_manifest }}
+          PACKAGES: ${{ inputs.packages }}
+          UPDATE_CASK: ${{ inputs.cask }}
+        shell: bash
         run: |
-          TAG="${{ inputs.tag }}"
-          PKG="${{ matrix.package }}"
-          BASE="https://github.com/${{ github.repository }}/releases/download/${TAG}"
-          DARWIN_URL="${BASE}/${PKG}-macos-aarch64.tar.gz"
-          LINUX_URL="${BASE}/${PKG}-linux-x86_64.tar.gz"
-          curl -fSL -o darwin.tar.gz "$DARWIN_URL"
-          curl -fSL -o linux.tar.gz "$LINUX_URL"
-          {
-            echo "darwin_url=$DARWIN_URL"
-            echo "darwin_sha=$(sha256sum darwin.tar.gz | cut -d' ' -f1)"
-            echo "linux_url=$LINUX_URL"
-            echo "linux_sha=$(sha256sum linux.tar.gz | cut -d' ' -f1)"
-            echo "version=${TAG#v}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Generate formula
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | python3 -B .github/release/release.py homebrew
+      - name: Publish one tap commit
+        working-directory: tap
         run: |
-          PKG="${{ matrix.package }}"
-          CLASS=$(echo "$PKG" | sed 's/-\(.\)/\U\1/g; s/^\(.\)/\U\1/')
-          mkdir -p Formula
-          cat > "Formula/${PKG}.rb" << EOF
-          class ${CLASS} < Formula
-            desc "Unbill ${PKG}"
-            homepage "https://github.com/${{ github.repository }}"
-            version "${{ steps.asset.outputs.version }}"
-            license "MIT"
-
-            on_macos do
-              on_arm do
-                url "${{ steps.asset.outputs.darwin_url }}"
-                sha256 "${{ steps.asset.outputs.darwin_sha }}"
-              end
-            end
-
-            on_linux do
-              on_intel do
-                url "${{ steps.asset.outputs.linux_url }}"
-                sha256 "${{ steps.asset.outputs.linux_sha }}"
-              end
-            end
-
-            def install
-              bin.install "${PKG}"
-            end
-          end
-          EOF
-          if [[ "$PKG" == "unbill-daemon" ]]; then
-            # Insert before the final class end; keep Ruby interpolation literal.
-            sed -i '$d' "Formula/${PKG}.rb"
-            cat >> "Formula/${PKG}.rb" << 'RUBY'
-            service do
-              run opt_bin/"unbill-daemon"
-              keep_alive true
-              log_path var/"log/unbill-daemon.log"
-              error_log_path var/"log/unbill-daemon.log"
-            end
-
-            test do
-              assert_match version.to_s, shell_output("#{bin}/unbill-daemon --version")
-            end
-          end
-          RUBY
-          else
-            sed -i '$d' "Formula/${PKG}.rb"
-            cat >> "Formula/${PKG}.rb" << 'RUBY'
-            depends_on "unbill-project/tap/unbill-daemon"
-
-            def caveats
-              <<~EOS
-                A running unbill-daemon is required. If your daemon is already managed by
-                Nix or another installation, keep using it and do not start a second service.
-                Otherwise, start the Homebrew service with:
-                  brew services start unbill-daemon
-              EOS
-            end
-          end
-          RUBY
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -- Casks/unbill.rb Formula/unbill-{cli,tui,daemon}.rb
+          git diff --cached --check
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish notarized Unbill $GITHUB_REF_NAME"
+            git push origin HEAD:main
           fi
-
-      - name: Push formula to tap
-        env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
-        run: |
-          PKG="${{ matrix.package }}"
-          git clone "https://x-access-token:${GH_TOKEN}@github.com/unbill-project/homebrew-tap.git" tap
-          cp "Formula/${PKG}.rb" "tap/Formula/${PKG}.rb"
-          cd tap
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "Formula/${PKG}.rb"
-          git diff --cached --quiet || git commit -m "Update ${PKG} to ${{ inputs.tag }}"
-          git push
-
-  cask:
-    name: Push unbill cask to Homebrew tap
-    needs: formula
-    if: inputs.cask
-    runs-on: ubuntu-latest
-    steps:
-      - name: Get release asset URL and SHA256
-        id: asset
-        env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
-        run: |
-          REPO="${{ github.repository }}"
-          TAG="${{ inputs.tag }}"
-          ASSET_NAME="unbill-macos-aarch64.dmg"
-          URL="https://github.com/${REPO}/releases/download/${TAG}/${ASSET_NAME}"
-          curl -fSL -o asset.dmg "$URL"
-          SHA=$(sha256sum asset.dmg | cut -d' ' -f1)
-          {
-            echo "url=$URL"
-            echo "sha256=$SHA"
-            echo "version=${TAG#v}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Generate cask file
-        run: |
-          mkdir -p Casks
-          cat > Casks/unbill.rb << 'CASK'
-          cask "unbill" do
-            version "${{ steps.asset.outputs.version }}"
-            sha256 "${{ steps.asset.outputs.sha256 }}"
-
-            url "${{ steps.asset.outputs.url }}"
-            name "Unbill"
-            desc "Split bills with friends — offline-first, peer-to-peer"
-            homepage "https://github.com/${{ github.repository }}"
-
-            depends_on formula: "unbill-project/tap/unbill-daemon"
-
-            app "Unbill.app"
-
-            caveats <<~EOS
-              A running unbill-daemon is required. If your daemon is already managed by
-              Nix or another installation, keep using it and do not start a second service.
-              Otherwise, start the Homebrew service with:
-                brew services start unbill-daemon
-            EOS
-          end
-          CASK
-
-      - name: Push cask to tap
-        env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
-        run: |
-          git clone "https://x-access-token:${GH_TOKEN}@github.com/unbill-project/homebrew-tap.git" tap
-          cp Casks/unbill.rb tap/Casks/unbill.rb
-          cd tap
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Casks/unbill.rb
-          git diff --cached --quiet || git commit -m "Update unbill cask to ${{ inputs.tag }}"
-          git push
+# sirno:witness:ci-cd-pipeline:end

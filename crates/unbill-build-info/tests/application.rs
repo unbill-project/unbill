@@ -7,6 +7,12 @@ fn application_owns_version_and_refreshes_timestamp_when_its_sources_change() {
     let root = fixture.path();
     std::fs::create_dir(root.join("src")).unwrap();
     let dependency = env!("CARGO_MANIFEST_DIR");
+    // Start with the versions fetched by CI, including any subsequently yanked crates.
+    std::fs::copy(
+        std::path::Path::new(dependency).join("../../Cargo.lock"),
+        root.join("Cargo.lock"),
+    )
+    .unwrap();
     std::fs::write(
         root.join("Cargo.toml"),
         format!(

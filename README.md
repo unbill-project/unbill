@@ -151,6 +151,8 @@ nix run nixpkgs#xcodegen -- generate  # generate the Xcode project
 Then open `apps/unbill-apple/unbill.xcodeproj` in Xcode and Run
 (iOS Simulator, a real device, or My Mac via Mac Catalyst).
 
+For stable macOS releases, see the [Developer ID signing and notarization guide](.github/release/README.md).
+
 Build the server container locally:
 
 ```sh
