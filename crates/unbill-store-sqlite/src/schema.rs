@@ -46,6 +46,7 @@ diesel::table! {
     accounts (name) {
         name -> Text,
         password_hash -> Text,
+        is_admin -> Bool,
     }
 }
 diesel::table! {

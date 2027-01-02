@@ -15,6 +15,8 @@ It stores whole-ledger Automerge snapshots,
 lightweight ledger metadata,
 and device-local metadata.
 It also stores device-local accounts, per-ledger grants, and hashed sessions.
+`AccountRecord` includes the persisted `is_admin` flag. Creating an account
+defaults that flag to false; password changes preserve it.
 
 ```mermaid
 flowchart TB

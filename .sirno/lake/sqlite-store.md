@@ -56,5 +56,12 @@ Migration 00000000000003 adds a separate ledger_archives table, with false as th
 Migration 00000000000004 adds local accounts, account-ledger grants, and session
 digests. The opener distinguishes an actual pre-account schema from a fresh or
 already upgraded database before migrating. Only a legacy upgrade inserts an
-ordinary `admin` account with an Argon2id hash of `admin` and grants for all
+`admin` account with an Argon2id hash of `admin` and grants for all
 existing ledgers. New databases stay empty on first and later opens.
+
+Migration 00000000000005 adds `accounts.is_admin` as a non-null boolean with a
+false default and backfills true only for an existing account named exactly
+`admin`. The pre-account upgrade bootstrap explicitly sets the same flag to true
+because it inserts the account after migrations finish. Password hashes, sessions,
+grants, and ledger data are preserved. Migration and backfill run in the existing
+immediate transaction, and later opens never repeat the backfill.
